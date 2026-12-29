@@ -1,0 +1,299 @@
+# WinSweeper 内置规则库（schema_version = 1）
+#
+# 说明：
+# - 匹配不区分大小写，* 匹配任意长度，? 匹配单个字符。
+# - 规则只按「明确的厂商 / 产品特征」命中，不使用启发式；宁可漏报，不误删。
+# - cleanup.paths 与 cleanup.registry_keys 中，通配符只允许出现在最后一段，
+#   且最后一段在通配符前至少要有 2 个固定字符。程序在删除前还会再做一次安全校验。
+# - 如需跳过某条规则：winsweeper clean --exclude <规则 id>
+# - 规则意见不同（例如想保留某个工具）：复制本文件到别处删改后，用 --rules <文件> 指定。
+
+schema_version = 1
+
+# ---------------------------------------------------------------------------
+# 2345 全家桶
+# ---------------------------------------------------------------------------
+[[rules]]
+id = "2345-suite"
+name = "2345 软件全家桶"
+vendor = "上海二三四五网络科技有限公司"
+category = "adware"
+severity = "high"
+description = "2345 系列（看图王、好压、王牌输入法、浏览器、安全卫士、软件管家等）常相互捆绑安装，并带有弹窗推广、导航推广与开机自启。"
+caution = "若你确实需要其中某个 2345 组件，请先单独卸载其他组件，或用 --exclude 2345-suite 跳过整组。"
+
+[rules.match]
+display_name = ["*2345*", "*二三四五*"]
+publisher = ["*二三四五*", "*2345.com*"]
+install_location = ['*\2345*']
+
+[rules.cleanup]
+startup = ["*2345*", "*二三四五*"]
+tasks = ["*2345*", "*二三四五*"]
+services = ["2345*"]
+processes = ["2345*.exe"]
+paths = [
+    '%ProgramFiles(x86)%\2345*',
+    '%ProgramFiles%\2345*',
+    '%ProgramData%\2345*',
+    '%LOCALAPPDATA%\2345*',
+    '%APPDATA%\2345*',
+]
+registry_keys = [
+    'HKLM\SOFTWARE\WOW6432Node\2345*',
+    'HKLM\SOFTWARE\2345*',
+    'HKCU\Software\2345*',
+]
+
+# ---------------------------------------------------------------------------
+# 360 全家桶
+# ---------------------------------------------------------------------------
+[[rules]]
+id = "360-suite"
+name = "360 安全软件全家桶"
+vendor = "北京奇虎科技有限公司"
+category = "unwanted-security"
+severity = "high"
+description = "360 安全卫士、360 杀毒、360 安全浏览器、360 软件管家、360 驱动大师等产品常相互捆绑、常驻后台并带弹窗推广。"
+caution = "360 安全卫士 / 360 杀毒属于安全防护软件，移除后系统防护能力会下降。清理前请确认 Microsoft Defender 或其他杀毒软件可正常使用；需要保留时用 --exclude 360-suite 跳过。"
+
+[rules.match]
+display_name = [
+    "*360安全*",
+    "*360杀毒*",
+    "*360软件管家*",
+    "*360极速浏览器*",
+    "*360浏览器*",
+    "*360压缩*",
+    "*360壁纸*",
+    "*360驱动大师*",
+]
+publisher = ["*奇虎科技*", "*360.cn*"]
+install_location = ['*\360*']
+
+[rules.cleanup]
+startup = ["360*", "*360安全*", "*360杀毒*", "*360软件管家*"]
+tasks = ["360*", "*360安全*", "*360杀毒*", "*360软件管家*"]
+services = ["360*"]
+processes = [
+    "360*.exe",
+    "LiveUpdate360.exe",
+    "SoftMgrLite.exe",
+    "QHSafeTray.exe",
+]
+paths = [
+    '%ProgramFiles(x86)%\360*',
+    '%ProgramFiles%\360*',
+    '%ProgramData%\360*',
+    '%LOCALAPPDATA%\360*',
+    '%APPDATA%\360*',
+]
+registry_keys = [
+    'HKLM\SOFTWARE\WOW6432Node\360*',
+    'HKLM\SOFTWARE\360*',
+    'HKCU\Software\360*',
+]
+
+# ---------------------------------------------------------------------------
+# 金山毒霸（安全防护软件，谨慎清理）
+# ---------------------------------------------------------------------------
+[[rules]]
+id = "kingsoft-antivirus"
+name = "金山毒霸"
+vendor = "金山网络 / 猎豹移动"
+category = "unwanted-security"
+severity = "high"
+description = "金山毒霸及其常驻组件带较多推广弹窗，并可能修改浏览器主页；它本身是安全防护软件，清理即卸载它。"
+caution = "清理后系统将失去金山毒霸的防护，请先确认 Microsoft Defender 或其他杀毒软件可用；WPS Office 不受此规则影响。需要保留时用 --exclude kingsoft-antivirus 跳过。"
+
+[rules.match]
+display_name = ["*金山毒霸*", "*Kingsoft Antivirus*", "*猎豹安全*"]
+publisher = ["*金山网络*", "*Kingsoft Network*"]
+install_location = ['*\Kingsoft\Kingsoft Antivirus*', '*\Kingsoft\Antivirus*']
+
+[rules.cleanup]
+startup = ["*金山毒霸*", "*猎豹*", "*kxetray*", "*kxescore*"]
+tasks = ["*金山毒霸*", "*猎豹*", "*kxetray*"]
+processes = ["kxetray.exe", "kxescore.exe", "kxecenter.exe", "kxe.exe", "kavstart.exe"]
+paths = [
+    '%ProgramFiles(x86)%\Kingsoft\Kingsoft Antivirus*',
+    '%ProgramFiles%\Kingsoft\Kingsoft Antivirus*',
+    '%ProgramData%\Kingsoft\Kingsoft Antivirus*',
+    '%ProgramData%\Kingsoft\Antivirus*',
+]
+registry_keys = [
+    'HKLM\SOFTWARE\WOW6432Node\Kingsoft\Kingsoft Antivirus*',
+    'HKLM\SOFTWARE\Kingsoft\Kingsoft Antivirus*',
+    'HKCU\Software\Kingsoft\Kingsoft Antivirus*',
+]
+
+# ---------------------------------------------------------------------------
+# 猎豹浏览器
+# ---------------------------------------------------------------------------
+[[rules]]
+id = "liebao-browser"
+name = "猎豹浏览器"
+vendor = "猎豹移动"
+category = "bundleware"
+severity = "medium"
+description = "猎豹浏览器常随其他软件捆绑安装，并带导航推广与弹窗。"
+caution = "如仍在使用猎豹浏览器，请用 --exclude liebao-browser 跳过。"
+
+[rules.match]
+display_name = ["*猎豹浏览器*", "*Liebao*"]
+publisher = ["*猎豹移动*", "*Liebao*"]
+install_location = ['*\Liebao*']
+
+[rules.cleanup]
+startup = ["*猎豹浏览器*", "*Liebao*"]
+tasks = ["*猎豹浏览器*", "*Liebao*"]
+processes = ["Liebao*.exe", "liebao*.exe"]
+paths = [
+    '%ProgramFiles(x86)%\Liebao*',
+    '%ProgramFiles%\Liebao*',
+    '%ProgramData%\Liebao*',
+    '%LOCALAPPDATA%\Liebao*',
+    '%APPDATA%\Liebao*',
+]
+registry_keys = [
+    'HKLM\SOFTWARE\WOW6432Node\Liebao*',
+    'HKLM\SOFTWARE\Liebao*',
+    'HKCU\Software\Liebao*',
+]
+
+# ---------------------------------------------------------------------------
+# 鲁大师
+# ---------------------------------------------------------------------------
+[[rules]]
+id = "ludashi"
+name = "鲁大师（Ludashi）"
+vendor = "鲁大师"
+category = "pup"
+severity = "medium"
+description = "硬件检测与跑分工具，常驻后台、弹窗推广与捆绑安装较多，部分版本会修改浏览器主页。"
+caution = "需要跑分、测温或硬件检测时请保留，或用 --exclude ludashi 跳过。"
+
+[rules.match]
+display_name = ["*鲁大师*", "*Ludashi*"]
+publisher = ["*Ludashi*", "*鲁大师*", "*奇鲁*"]
+install_location = ['*\Ludashi*', '*\鲁大师*']
+
+[rules.cleanup]
+startup = ["*鲁大师*", "*Ludashi*"]
+tasks = ["*鲁大师*", "*Ludashi*"]
+services = ["Ludashi*"]
+processes = ["Ludashi*.exe", "鲁大师*.exe"]
+paths = [
+    '%ProgramFiles(x86)%\Ludashi*',
+    '%ProgramFiles%\Ludashi*',
+    '%ProgramData%\Ludashi*',
+    '%LOCALAPPDATA%\Ludashi*',
+    '%APPDATA%\Ludashi*',
+]
+registry_keys = [
+    'HKLM\SOFTWARE\WOW6432Node\Ludashi*',
+    'HKLM\SOFTWARE\Ludashi*',
+    'HKCU\Software\Ludashi*',
+]
+
+# ---------------------------------------------------------------------------
+# 快压（KuaiZip）
+# ---------------------------------------------------------------------------
+[[rules]]
+id = "kuaizip"
+name = "快压（KuaiZip）"
+vendor = "KuaiZip"
+category = "adware"
+severity = "medium"
+description = "压缩软件，安装包与更新组件常带捆绑推广与弹窗广告。"
+caution = "如仍需使用快压解压 .kz 格式文件，请用 --exclude kuaizip 跳过。"
+
+[rules.match]
+display_name = ["*快压*", "*KuaiZip*"]
+publisher = ["*KuaiZip*"]
+install_location = ['*\KuaiZip*']
+
+[rules.cleanup]
+startup = ["*快压*", "*KuaiZip*"]
+tasks = ["*快压*", "*KuaiZip*"]
+processes = ["KuaiZip*.exe"]
+paths = [
+    '%ProgramFiles(x86)%\KuaiZip*',
+    '%ProgramFiles%\KuaiZip*',
+    '%ProgramData%\KuaiZip*',
+    '%LOCALAPPDATA%\KuaiZip*',
+    '%APPDATA%\KuaiZip*',
+]
+registry_keys = [
+    'HKLM\SOFTWARE\WOW6432Node\KuaiZip*',
+    'HKLM\SOFTWARE\KuaiZip*',
+    'HKCU\Software\KuaiZip*',
+]
+
+# ---------------------------------------------------------------------------
+# 驱动人生
+# ---------------------------------------------------------------------------
+[[rules]]
+id = "driverlife"
+name = "驱动人生"
+vendor = "驱动人生"
+category = "pup"
+severity = "medium"
+description = "驱动管理与更新工具，常带弹窗资讯、捆绑推荐与开机自启；部分版本会修改浏览器主页。"
+caution = "如仍需用它管理驱动，请用 --exclude driverlife 跳过。"
+
+[rules.match]
+display_name = ["*驱动人生*", "*DriverLife*"]
+publisher = ["*驱动人生*", "*DriverLife*"]
+install_location = ['*\DriverLife*', '*\驱动人生*']
+
+[rules.cleanup]
+startup = ["*驱动人生*", "*DriverLife*"]
+tasks = ["*驱动人生*", "*DriverLife*"]
+processes = ["DriverLife*.exe", "驱动人生*.exe"]
+paths = [
+    '%ProgramFiles(x86)%\DriverLife*',
+    '%ProgramFiles%\DriverLife*',
+    '%ProgramData%\DriverLife*',
+    '%LOCALAPPDATA%\DriverLife*',
+    '%APPDATA%\DriverLife*',
+]
+registry_keys = [
+    'HKLM\SOFTWARE\WOW6432Node\DriverLife*',
+    'HKLM\SOFTWARE\DriverLife*',
+    'HKCU\Software\DriverLife*',
+]
+
+# ---------------------------------------------------------------------------
+# 驱动精灵
+# ---------------------------------------------------------------------------
+[[rules]]
+id = "drivergenius"
+name = "驱动精灵"
+vendor = "驱动精灵"
+category = "pup"
+severity = "medium"
+description = "驱动安装与更新工具，常带弹窗资讯、捆绑推荐与开机自启。"
+caution = "如仍需用它更新驱动，请用 --exclude drivergenius 跳过。"
+
+[rules.match]
+display_name = ["*驱动精灵*", "*DriverGenius*"]
+publisher = ["*驱动精灵*", "*DriverGenius*"]
+install_location = ['*\DriverGenius*', '*\驱动精灵*']
+
+[rules.cleanup]
+startup = ["*驱动精灵*", "*DriverGenius*"]
+tasks = ["*驱动精灵*", "*DriverGenius*"]
+processes = ["DriverGenius*.exe", "驱动精灵*.exe"]
+paths = [
+    '%ProgramFiles(x86)%\DriverGenius*',
+    '%ProgramFiles%\DriverGenius*',
+    '%ProgramData%\DriverGenius*',
+    '%LOCALAPPDATA%\DriverGenius*',
+    '%APPDATA%\DriverGenius*',
+]
+registry_keys = [
+    'HKLM\SOFTWARE\WOW6432Node\DriverGenius*',
+    'HKLM\SOFTWARE\DriverGenius*',
+    'HKCU\Software\DriverGenius*',
+]

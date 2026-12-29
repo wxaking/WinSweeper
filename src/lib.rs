@@ -1,0 +1,15 @@
+//! WinSweeper 核心库：规则库、匹配、安全校验、扫描与清理。
+
+pub mod clean;
+pub mod cli;
+pub mod csv;
+pub mod glob;
+pub mod model;
+pub mod plan;
+pub mod report;
+pub mod rules;
+pub mod safety;
+pub mod scan;
+
+#[cfg(windows)]
+pub mod windows;

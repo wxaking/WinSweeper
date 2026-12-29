@@ -1,0 +1,38 @@
+[package]
+name = "winsweeper"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.74"
+description = "WinSweeper — Windows 10/11 流氓软件、捆绑软件与广告组件清理工具"
+license = "MIT"
+readme = "README.md"
+keywords = ["windows", "debloat", "adware", "cleaner", "rust"]
+categories = ["command-line-utilities", "os::windows-apis"]
+
+[dependencies]
+anyhow = "1"
+chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
+clap = { version = "4.5", features = ["derive"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+toml = "0.8"
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.59", features = [
+    "Win32_Foundation",
+    "Win32_System_Threading",
+    "Win32_System_Diagnostics_ToolHelp",
+    "Win32_UI_Shell",
+    "Win32_UI_WindowsAndMessaging",
+] }
+winreg = "0.52"
+
+[dev-dependencies]
+tempfile = "3"
+
+[profile.release]
+opt-level = "s"
+lto = true
+codegen-units = 1
+panic = "abort"
+strip = true

@@ -1,0 +1,10 @@
+# build output
+/target
+/dist
+*.pdb
+
+# OS / editor
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
