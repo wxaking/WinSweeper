@@ -86,6 +86,8 @@ registry_keys = [
 
 删除前程序会用**当前机器的真实环境变量**再次执行同样的校验；校验失败的目标会被跳过并写入报告，不会删除。
 
+> 内置的 `flash-center` 规则不定义 `cleanup.paths`：其组件位于受保护的系统目录 `C:\Windows\SysWOW64\Macromed\Flash`，只通过卸载项、服务、进程、启动项与计划任务处理；这不会放宽任何路径安全校验。其它规则仍应尽量提供可验证的残留路径。
+
 ### `cleanup.registry_keys`
 
 - 只允许 `HKLM\...` 或 `HKCU\...`，且第一段必须是 `SOFTWARE`；
@@ -139,4 +141,4 @@ registry_keys = ['HKLM\SOFTWARE\WOW6432Node\ExampleJunk*', 'HKCU\Software\Exampl
 2. 在 `tests/embedded_rules.rs` 中为它添加“已知目标命中”的用例，并确认常见正常软件仍不命中；
 3. 运行 `cargo test`、`cargo clippy --all-targets -- -D warnings`。
 
-只收录**特征明确、可复核**的厂商/产品；不要用一个宽泛通配符去覆盖整个类别。
+只收录**特征明确、可复核**的厂商/产品；不要用一个宽泛通配符去覆盖整个类别。`match` 四个字段是“任一命中”，因此避免使用 `*腾讯*`、`*百度*`、`*金山*`、`*豹趣*` 这类会跨产品命中的 publisher 通配；更精确的产品规则应放在厂商通配规则之前（同一程序只归属第一条命中的规则）。

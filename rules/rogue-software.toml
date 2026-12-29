@@ -3,15 +3,20 @@
 # 说明：
 # - 匹配不区分大小写，* 匹配任意长度，? 匹配单个字符。
 # - 规则只按「明确的厂商 / 产品特征」命中，不使用启发式；宁可漏报，不误删。
+# - 同一已安装程序只归属第一条命中的规则，因此更精确的产品规则放在宽泛的厂商匹配之前。
 # - cleanup.paths 与 cleanup.registry_keys 中，通配符只允许出现在最后一段，
 #   且最后一段在通配符前至少要有 2 个固定字符。程序在删除前还会再做一次安全校验。
 # - 如需跳过某条规则：winsweeper clean --exclude <规则 id>
 # - 规则意见不同（例如想保留某个工具）：复制本文件到别处删改后，用 --rules <文件> 指定。
+# - 规则来源：yuwill_bot 2026-12-29 调研报告（火绒安全 2025 年多份报告、rogue-cleaner、
+#   fuck-windows、RogueCleaner、SoftCnKiller 及社区名单），并由码仔逐条核对公开资料。
+#   调研报告保存在 ../../info/winsweeper-rogue-rules-research-2026-12-29.md。
 
 schema_version = 1
 
 # ---------------------------------------------------------------------------
-# 2345 全家桶
+# 2345 全家桶（已扩展：好压 / HaoZip）
+# 来源：调研报告第三节；2345Soft\HaoZip 安装路径见 ZOL 等资料。
 # ---------------------------------------------------------------------------
 [[rules]]
 id = "2345-suite"
@@ -23,13 +28,18 @@ description = "2345 系列（看图王、好压、王牌输入法、浏览器、
 caution = "若你确实需要其中某个 2345 组件，请先单独卸载其他组件，或用 --exclude 2345-suite 跳过整组。"
 
 [rules.match]
-display_name = ["*2345*", "*二三四五*"]
+display_name = [
+    "*2345*",
+    "*二三四五*",
+    "*好压*",
+    "*HaoZip*",
+]
 publisher = ["*二三四五*", "*2345.com*"]
 install_location = ['*\2345*']
 
 [rules.cleanup]
-startup = ["*2345*", "*二三四五*"]
-tasks = ["*2345*", "*二三四五*"]
+startup = ["*2345*", "*二三四五*", "*好压*", "*HaoZip*"]
+tasks = ["*2345*", "*二三四五*", "*好压*", "*HaoZip*"]
 services = ["2345*"]
 processes = ["2345*.exe"]
 paths = [
@@ -46,7 +56,40 @@ registry_keys = [
 ]
 
 # ---------------------------------------------------------------------------
-# 360 全家桶
+# 小鸟壁纸（必须排在 360-suite 之前：公开样本中它带有奇虎签名，
+# 否则会被 360-suite 的 publisher *奇虎科技* 抢先命中）
+# 来源：调研报告第二节 #1、第三节；火绒 2025-11 报告；ZOL/pconline 卸载资料；
+# 360 壁纸/360 画报仍由下面的 360-suite 命中。
+# ---------------------------------------------------------------------------
+[[rules]]
+id = "birdwallpaper"
+name = "小鸟壁纸（BirdWallpaper）"
+vendor = "成都奇鲁科技 / 北京奇虎相关（公开报告）"
+category = "adware"
+severity = "high"
+description = "小鸟壁纸（与 360 壁纸/360 画报同源）常被捆绑或静默安装，常驻后台并推送锁屏、桌面广告。"
+caution = "如仍在使用该壁纸软件，请用 --exclude birdwallpaper 跳过；360 壁纸/360 画报由 360-suite 规则处理。"
+
+[rules.match]
+display_name = ["*小鸟壁纸*", "*BirdWallpaper*"]
+install_location = ['*\BirdWallpaper*']
+
+[rules.cleanup]
+startup = ["*小鸟壁纸*", "*BirdWallpaper*"]
+tasks = ["*小鸟壁纸*", "*BirdWallpaper*"]
+processes = ["birdwallpaper.exe"]
+paths = [
+    '%ProgramFiles(x86)%\BirdWallpaper*',
+    '%ProgramFiles%\BirdWallpaper*',
+    '%ProgramData%\BirdWallpaper*',
+    '%LOCALAPPDATA%\BirdWallpaper*',
+    '%APPDATA%\BirdWallpaper*',
+]
+
+# ---------------------------------------------------------------------------
+# 360 全家桶（已扩展：360画报、masterwallpaper.exe、360Wallpaper.exe）
+# 来源：火绒 2025-07 报告点名静默安装 360画报；调研报告第二、三节；
+# fuck-windows 标注 masterwallpaper.exe；360Wallpaper*.exe 为 360 壁纸进程。
 # ---------------------------------------------------------------------------
 [[rules]]
 id = "360-suite"
@@ -54,7 +97,7 @@ name = "360 安全软件全家桶"
 vendor = "北京奇虎科技有限公司"
 category = "unwanted-security"
 severity = "high"
-description = "360 安全卫士、360 杀毒、360 安全浏览器、360 软件管家、360 驱动大师等产品常相互捆绑、常驻后台并带弹窗推广。"
+description = "360 安全卫士、360 杀毒、360 安全浏览器、360 软件管家、360 驱动大师、360 壁纸/360 画报等产品常相互捆绑、常驻后台并带弹窗推广。"
 caution = "360 安全卫士 / 360 杀毒属于安全防护软件，移除后系统防护能力会下降。清理前请确认 Microsoft Defender 或其他杀毒软件可正常使用；需要保留时用 --exclude 360-suite 跳过。"
 
 [rules.match]
@@ -66,20 +109,24 @@ display_name = [
     "*360浏览器*",
     "*360压缩*",
     "*360壁纸*",
+    "*360画报*",
     "*360驱动大师*",
 ]
 publisher = ["*奇虎科技*", "*360.cn*"]
 install_location = ['*\360*']
 
 [rules.cleanup]
-startup = ["360*", "*360安全*", "*360杀毒*", "*360软件管家*"]
-tasks = ["360*", "*360安全*", "*360杀毒*", "*360软件管家*"]
+startup = ["360*", "*360安全*", "*360杀毒*", "*360软件管家*", "*360画报*"]
+tasks = ["360*", "*360安全*", "*360杀毒*", "*360软件管家*", "*360画报*"]
 services = ["360*"]
 processes = [
     "360*.exe",
     "LiveUpdate360.exe",
     "SoftMgrLite.exe",
     "QHSafeTray.exe",
+    "masterwallpaper.exe",
+    "360Wallpaper.exe",
+    "360WallpaperService.exe",
 ]
 paths = [
     '%ProgramFiles(x86)%\360*',
@@ -92,6 +139,33 @@ registry_keys = [
     'HKLM\SOFTWARE\WOW6432Node\360*',
     'HKLM\SOFTWARE\360*',
     'HKCU\Software\360*',
+]
+
+# ---------------------------------------------------------------------------
+# 金山 PDF（放在 kingsoft-antivirus 之前，避免其 publisher *金山网络* 抢先命中）
+# 来源：调研报告第二节 #17；金山 PDF 独立版默认安装目录见天极下载资料；
+# 只按产品名与 Kingsoft PDF 子目录匹配，不使用 *金山* 发布者通配，不影响 WPS Office。
+# ---------------------------------------------------------------------------
+[[rules]]
+id = "kingsoft-pdf"
+name = "金山 PDF"
+vendor = "金山 / 猎豹相关"
+category = "bundleware"
+severity = "medium"
+description = "金山 PDF（WPS PDF 独立版）常被捆绑推广并设为默认 PDF 打开方式；本规则只按金山 PDF 产品名与目录匹配，不影响 WPS Office 主体。"
+caution = "若办公或阅读依赖金山 PDF，请用 --exclude kingsoft-pdf 跳过；本规则只清理 Kingsoft PDF 目录，不影响 WPS Office 本体。"
+
+[rules.match]
+display_name = ["*金山PDF*", "*Kingsoft PDF*"]
+install_location = ['*\Kingsoft\Kingsoft PDF*']
+
+[rules.cleanup]
+startup = ["*金山PDF*", "*Kingsoft PDF*"]
+tasks = ["*金山PDF*", "*Kingsoft PDF*"]
+paths = [
+    '%LOCALAPPDATA%\Kingsoft\Kingsoft PDF*',
+    '%ProgramFiles(x86)%\Kingsoft\Kingsoft PDF*',
+    '%ProgramFiles%\Kingsoft\Kingsoft PDF*',
 ]
 
 # ---------------------------------------------------------------------------
@@ -128,6 +202,36 @@ registry_keys = [
 ]
 
 # ---------------------------------------------------------------------------
+# 元气桌面 / 元气壁纸（放在 liebao-browser 之前，避免猎豹出版商签名抢先命中）
+# 来源：调研报告第二节 #2；3DM/天极安装路径（Program Files (x86)\cmcm\kdesk）；
+# 微软社区与 kdesk_PC 项目记录的 kdesk64.exe / kwallpaper.exe 进程；
+# 按报告要求不使用 *豹趣* 发布者通配，以免误伤猎豹系其它产品。
+# ---------------------------------------------------------------------------
+[[rules]]
+id = "yuanqi-desktop"
+name = "元气桌面 / 元气壁纸"
+vendor = "珠海豹趣科技 / 猎豹移动（CMCM）"
+category = "adware"
+severity = "medium"
+description = "元气桌面、元气壁纸（kdesk）常随猎豹系软件捆绑安装，常驻后台并推送壁纸/广告。"
+caution = "如仍在使用元气桌面/元气壁纸，请用 --exclude yuanqi-desktop 跳过；本规则不使用 *豹趣* 发布者通配，不会扩大到猎豹浏览器。"
+
+[rules.match]
+display_name = ["*元气桌面*", "*元气壁纸*"]
+install_location = ['*\cmcm\kdesk*']
+
+[rules.cleanup]
+startup = ["*元气桌面*", "*元气壁纸*"]
+tasks = ["*元气桌面*", "*元气壁纸*"]
+processes = ["kdesk*.exe", "kwallpaper*.exe"]
+paths = [
+    '%ProgramFiles(x86)%\cmcm\kdesk*',
+    '%ProgramFiles%\cmcm\kdesk*',
+    '%APPDATA%\kdesk*',
+    '%LOCALAPPDATA%\kdesk*',
+]
+
+# ---------------------------------------------------------------------------
 # 猎豹浏览器
 # ---------------------------------------------------------------------------
 [[rules]]
@@ -159,6 +263,84 @@ registry_keys = [
     'HKLM\SOFTWARE\WOW6432Node\Liebao*',
     'HKLM\SOFTWARE\Liebao*',
     'HKCU\Software\Liebao*',
+]
+
+# ---------------------------------------------------------------------------
+# 鲁大师系关联推广产品（必须排在 ludashi 之前：鲁大师规则已有 publisher *奇鲁*，
+# 会把成都奇鲁系其它产品先归到 ludashi；本规则只按精确产品名和小众厂商匹配）
+# 来源：火绒安全 2025-11-11 报告《“捉迷藏”式收割》；调研报告第二节 #8；
+# fuck-windows 高置信度列表（DataLock、Browser Guard、C盘瘦身、清理大师、重复文件清理等）。
+# 注意：不含 *清理*/*护眼*/*粉碎* 这类宽泛词；也刻意省略 *成都奇鲁* 发布者通配，
+# 以免把鲁大师本体从 ludashi 规则抢走。通用名“清理大师”因易与其它清理工具混淆未纳入。
+# ---------------------------------------------------------------------------
+[[rules]]
+id = "ludashi-network"
+name = "鲁大师系关联推广产品"
+vendor = "成都奇鲁科技 / 天津简诚 / 重庆赫赫有盾 / 天津欣远"
+category = "adware"
+severity = "high"
+description = "鲁大师系关联推广产品：TabXExplorer、小蓝鸽、大力文件粉碎、DXRepair、花瓣护眼、DataLock、Browser Guard、C盘瘦身、AI 智能磁盘清理、重复文件清理、手机模拟大师（LDSGameMaster）。公开报告显示其弹窗推广、劫持浏览器或规避安全软件；仅按精确产品名匹配。"
+caution = "本规则只匹配上述精确产品名，不使用“清理/护眼/粉碎”等宽泛词；如你正在使用同名软件（例如其它厂商的 DataLock/Browser Guard），请先 scan 确认并用 --exclude ludashi-network 跳过。"
+
+[rules.match]
+display_name = [
+    "*TabXExplorer*",
+    "*小蓝鸽*",
+    "*大力文件粉碎*",
+    "*DXRepair*",
+    "*花瓣护眼*",
+    "*DataLock*",
+    "*Browser Guard*",
+    "*C盘瘦身*",
+    "*AI智能磁盘清理*",
+    "*重复文件清理*",
+    "*手机模拟大师*",
+    "*LDSGameMaster*",
+]
+publisher = ["*天津简诚*", "*赫赫有盾*", "*天津欣远*"]
+install_location = ['*\TabXExplorer*', '*\LDSGameMaster*']
+
+[rules.cleanup]
+startup = [
+    "*TabXExplorer*",
+    "*小蓝鸽*",
+    "*大力文件粉碎*",
+    "*DXRepair*",
+    "*花瓣护眼*",
+    "*DataLock*",
+    "*Browser Guard*",
+    "*C盘瘦身*",
+    "*AI智能磁盘清理*",
+    "*重复文件清理*",
+    "*手机模拟大师*",
+    "*LDSGameMaster*",
+]
+tasks = [
+    "*TabXExplorer*",
+    "*小蓝鸽*",
+    "*大力文件粉碎*",
+    "*DXRepair*",
+    "*花瓣护眼*",
+    "*DataLock*",
+    "*Browser Guard*",
+    "*C盘瘦身*",
+    "*AI智能磁盘清理*",
+    "*重复文件清理*",
+    "*手机模拟大师*",
+    "*LDSGameMaster*",
+]
+processes = [
+    "TabXExplorer*.exe",
+    "DXRepair*.exe",
+    "DataLock*.exe",
+    "LDSGameMaster*.exe",
+]
+paths = [
+    '%APPDATA%\TabXExplorer*',
+    '%LOCALAPPDATA%\LDSGameMaster*',
+    '%ProgramFiles(x86)%\LDSGameMaster*',
+    '%ProgramFiles%\LDSGameMaster*',
+    '%ProgramData%\LDSGameMaster*',
 ]
 
 # ---------------------------------------------------------------------------
@@ -296,4 +478,480 @@ registry_keys = [
     'HKLM\SOFTWARE\WOW6432Node\DriverGenius*',
     'HKLM\SOFTWARE\DriverGenius*',
     'HKCU\Software\DriverGenius*',
+]
+
+# ---------------------------------------------------------------------------
+# 小智桌面 / 小智壁纸 / 小智双核浏览器
+# 来源：调研报告第二节 #3；3DM 安装路径 Program Files (x86)\Cqttech\XZDesktopCalendar；
+# 官方 FAQ 记录待办进程 XZMainRecord.exe；Cqttech 下产品以 XZ* 开头。
+# 路径使用 Cqttech\XZ*（满足“最后一段至少 2 个固定字符”的安全约束，不整目录删除）。
+# ---------------------------------------------------------------------------
+[[rules]]
+id = "xiaozhi-desktop"
+name = "小智桌面 / 小智壁纸 / 小智双核浏览器"
+vendor = "深圳市常青藤软件科技有限公司（Cqttech）"
+category = "adware"
+severity = "medium"
+description = "小智桌面、小智壁纸、小智双核浏览器常捆绑安装、开机自启并推送桌面广告/推荐（rogue-cleaner Default 名单）。"
+caution = "如仍需使用小智桌面/壁纸或浏览器，请用 --exclude xiaozhi-desktop 跳过。"
+
+[rules.match]
+display_name = ["*小智桌面*", "*小智壁纸*", "*小智双核浏览器*"]
+install_location = ['*\Cqttech\XZDesktop*']
+
+[rules.cleanup]
+startup = ["*小智桌面*", "*小智壁纸*", "*小智双核浏览器*"]
+tasks = ["*小智桌面*", "*小智壁纸*", "*小智双核浏览器*"]
+processes = ["XZDesktop*.exe", "XZMainRecord.exe"]
+paths = [
+    '%ProgramFiles(x86)%\Cqttech\XZ*',
+    '%ProgramFiles%\Cqttech\XZ*',
+]
+
+# ---------------------------------------------------------------------------
+# 布丁全家桶（桌面 / 压缩 / 跳跳 / 值购助手 / 智能云输入法 / 蒲公英 WiFi /
+# 柚子壁纸 / 麦家购物助手 / 万能压缩）
+# 来源：调研报告第二节 #4；rogue-cleaner Default、fuck-windows High、SoftCnKiller；
+# ZOL 卸载资料记录 C:\Program Files\PuddingDesktop\PDService.exe；
+# SoftCnKiller sign.txt 含“北京布丁”“四川智领时代”。
+# ---------------------------------------------------------------------------
+[[rules]]
+id = "pudding-suite"
+name = "布丁全家桶（桌面/压缩/购物助手等）"
+vendor = "北京布丁跑跑科技 / 北京布丁跳跳科技 / 四川智领时代"
+category = "bundleware"
+severity = "high"
+description = "布丁桌面、布丁压缩、布丁跳跳、值购助手、智能云输入法、蒲公英 WiFi、柚子壁纸、麦家购物助手、万能压缩等常互相捆绑、静默安装并常驻后台。"
+caution = "如确实需要其中某个组件，请先确认并单独卸载，或用 --exclude pudding-suite 跳过整组。"
+
+[rules.match]
+display_name = [
+    "*布丁桌面*",
+    "*布丁压缩*",
+    "*布丁跳跳*",
+    "*值购助手*",
+    "*智能云输入法*",
+    "*蒲公英WiFi*",
+    "*柚子壁纸*",
+    "*麦家购物助手*",
+    "*万能压缩*",
+    "*PuddingDesktop*",
+    "*PuddingZip*",
+    "*WanMeiZip*",
+    "*WanNengZip*",
+]
+publisher = ["*布丁跑跑*", "*布丁跳跳*", "*智领时代*"]
+install_location = ['*\PuddingDesktop*', '*\PuddingZip*', '*\WanMeiZip*', '*\WanNengZip*']
+
+[rules.cleanup]
+startup = [
+    "*布丁桌面*",
+    "*布丁压缩*",
+    "*布丁跳跳*",
+    "*值购助手*",
+    "*智能云输入法*",
+    "*蒲公英WiFi*",
+    "*柚子壁纸*",
+    "*麦家购物助手*",
+    "*万能压缩*",
+    "*PuddingDesktop*",
+    "*PuddingZip*",
+    "*WanMeiZip*",
+    "*WanNengZip*",
+]
+tasks = [
+    "*布丁桌面*",
+    "*布丁压缩*",
+    "*布丁跳跳*",
+    "*值购助手*",
+    "*智能云输入法*",
+    "*蒲公英WiFi*",
+    "*柚子壁纸*",
+    "*麦家购物助手*",
+    "*万能压缩*",
+    "*PuddingDesktop*",
+    "*PuddingZip*",
+    "*WanMeiZip*",
+    "*WanNengZip*",
+]
+services = ["*PDService*"]
+processes = [
+    "PDService.exe",
+    "PuddingDesktop*.exe",
+    "PuddingZip*.exe",
+    "WanMeiZip*.exe",
+    "WanNengZip*.exe",
+]
+paths = [
+    '%ProgramFiles%\PuddingDesktop*',
+    '%ProgramFiles(x86)%\PuddingDesktop*',
+    '%ProgramFiles%\PuddingZip*',
+    '%ProgramFiles(x86)%\PuddingZip*',
+    '%ProgramData%\Pudding*',
+    '%APPDATA%\Pudding*',
+    '%LOCALAPPDATA%\PuddingZip*',
+    '%USERPROFILE%\AppData\LocalLow\PuddingZip*',
+    '%ProgramFiles%\WanMeiZip*',
+    '%ProgramFiles(x86)%\WanMeiZip*',
+    '%ProgramFiles%\WanNengZip*',
+    '%ProgramFiles(x86)%\WanNengZip*',
+]
+
+# ---------------------------------------------------------------------------
+# Flash 中心 / Flash 大厅 / Flash 助手 / FlashHelperService
+# 来源：调研报告第二节 #5；火绒 2025-07 报告；rogue-cleaner Default；
+# 腾讯云/微软 Q&A 记录 C:\Windows\SysWOW64\Macromed\Flash\FlashHelperService.exe。
+# 特殊约束：该目录属于受保护系统目录，本规则不定义 cleanup.paths，
+# 只通过卸载项、服务、进程、启动项与计划任务处理；不放宽任何安全校验。
+# ---------------------------------------------------------------------------
+[[rules]]
+id = "flash-center"
+name = "Flash 中心 / FlashHelperService"
+vendor = "重庆重橙网络科技有限公司"
+category = "adware"
+severity = "high"
+description = "Flash 中心、Flash 大厅、Flash 助手及 FlashHelperService 常驻服务；Adobe Flash 停更后仍带弹窗推广。其文件位于受保护的 SysWOW64 目录，本规则不通过路径清理该目录。"
+caution = "Flash 组件位于 C:\\Windows\\SysWOW64\\Macromed\\Flash（受保护系统目录），本规则不会通过路径清理该目录，也不会放宽安全校验；若仍需兼容旧 Flash 内容，请用 --exclude flash-center 跳过。"
+
+[rules.match]
+display_name = ["*Flash中心*", "*Flash大厅*", "*Flash助手*"]
+publisher = ["*重橙网络*"]
+
+[rules.cleanup]
+startup = ["*FlashHelper*", "*Flash中心*", "*Flash大厅*", "*Flash助手*"]
+tasks = ["*FlashHelper*", "*Flash中心*", "*Flash大厅*", "*Flash助手*"]
+services = ["*FlashHelperService*"]
+processes = ["FlashHelperService.exe", "FlashHelper.exe", "FlashCenter*.exe"]
+
+# ---------------------------------------------------------------------------
+# 迅读 PDF 大师 / 迅读 PDF 转换器
+# 来源：调研报告第二节 #6；火绒 2025-11 报告；freefixer 记录
+# C:\Program Files (x86)\MasterPDF\pdfServer.exe（天津迅读科技）；
+# 金山毒霸启动项资料记录其自启动服务。
+# ---------------------------------------------------------------------------
+[[rules]]
+id = "xundu-pdf"
+name = "迅读 PDF 大师 / 迅读 PDF 转换器"
+vendor = "天津迅读科技有限公司"
+category = "adware"
+severity = "medium"
+description = "迅读 PDF 大师/转换器常作为其他软件安装包的推广组件被捆绑安装，并常驻后台、弹出推广；火绒 2025-11 报告点名其推广插件。"
+caution = "如你正在使用迅读 PDF 阅读/转换功能，请用 --exclude xundu-pdf 跳过。"
+
+[rules.match]
+display_name = ["*迅读*"]
+publisher = ["*天津迅读*"]
+install_location = ['*\MasterPDF*']
+
+[rules.cleanup]
+startup = ["*迅读*", "*MasterPDF*"]
+tasks = ["*迅读*", "*MasterPDF*"]
+services = ["*pdfServer.exe*", "*MasterPDF*", "*迅读*"]
+processes = ["pdfServer.exe", "MasterPDF*.exe"]
+paths = [
+    '%ProgramFiles(x86)%\MasterPDF*',
+    '%ProgramFiles%\MasterPDF*',
+    '%ProgramData%\MasterPDF*',
+]
+
+# ---------------------------------------------------------------------------
+# 小黑记事本 / 小鱼便签
+# 来源：调研报告第二节 #7；SoftCnKiller（Heinote、xiaoyu）；
+# fuck-windows Medium；上海展盟 pconline/threatinfo 样本（Adware.Kuaiba）。
+# xiaoyu 仅按精确目录名清理，避免误删其它以 xiaoyu 开头的用户目录。
+# ---------------------------------------------------------------------------
+[[rules]]
+id = "heinote-xiaoyu"
+name = "小黑记事本 / 小鱼便签"
+vendor = "上海展盟网络科技有限公司"
+category = "adware"
+severity = "medium"
+description = "小黑记事本、小鱼便签/小鱼桌面便签常被捆绑或弹窗推广；SoftCnKiller 与公开样本将其列为广告软件（Adware.Kuaiba）。"
+caution = "如你仍在使用该记事本/便签，请用 --exclude heinote-xiaoyu 跳过；清理前请先备份其中的便签数据。"
+
+[rules.match]
+display_name = ["*小黑记事本*", "*HeiNote*", "*小鱼便签*", "*小鱼桌面便签*"]
+publisher = ["*上海展盟*"]
+
+[rules.cleanup]
+startup = ["*小黑记事本*", "*HeiNote*", "*小鱼便签*", "*小鱼桌面便签*"]
+tasks = ["*小黑记事本*", "*HeiNote*", "*小鱼便签*", "*小鱼桌面便签*"]
+processes = ["HeiNote.exe", "xiaoyu.exe"]
+paths = [
+    '%APPDATA%\Heinote*',
+    '%APPDATA%\xiaoyu',
+    '%LOCALAPPDATA%\Heinote*',
+    '%ProgramFiles(x86)%\Heinote*',
+    '%ProgramFiles%\Heinote*',
+]
+
+# ---------------------------------------------------------------------------
+# 驱动总裁（DrvCeo）
+# 来源：调研报告第二节 #9；火绒论坛 2025-11 用户反馈；
+# advanceduninstaller 记录默认目录 C:\Program Files (x86)\SysCeo\DrvCeo。
+# ---------------------------------------------------------------------------
+[[rules]]
+id = "drvceo"
+name = "驱动总裁（DrvCeo）"
+vendor = "SysCeo.com"
+category = "pup"
+severity = "medium"
+description = "驱动总裁常被捆绑安装，安装包与更新组件带推广推荐（火绒论坛 2025-11 用户反馈，火绒已限制其搜索）。"
+caution = "如仍需用驱动总裁安装驱动，请用 --exclude drvceo 跳过。"
+
+[rules.match]
+display_name = ["*驱动总裁*", "*DrvCeo*"]
+publisher = ["*SysCeo*"]
+install_location = ['*\SysCeo\DrvCeo*']
+
+[rules.cleanup]
+startup = ["*驱动总裁*", "*DrvCeo*"]
+tasks = ["*驱动总裁*", "*DrvCeo*"]
+processes = ["DrvCeo.exe"]
+paths = [
+    '%ProgramFiles(x86)%\SysCeo\DrvCeo*',
+    '%ProgramFiles%\SysCeo\DrvCeo*',
+    '%ProgramData%\SysCeo*',
+]
+
+# ---------------------------------------------------------------------------
+# WiFi 万能钥匙
+# 来源：调研报告第二节 #10；fuck-windows Medium；黑猫投诉；
+# Windows 版默认安装目录 C:\Program Files (x86)\WiFiMasterKey。
+# 不使用 *尚网* 这类易撞车发布者通配。
+# ---------------------------------------------------------------------------
+[[rules]]
+id = "wifimasterkey"
+name = "WiFi 万能钥匙"
+vendor = "上海连尚网络科技"
+category = "pup"
+severity = "medium"
+description = "WiFi 万能钥匙 Windows 版常带弹窗广告与后台常驻；黑猫投诉等社区平台多次点名。"
+caution = "如仍需要它连接 WiFi，请用 --exclude wifimasterkey 跳过。"
+
+[rules.match]
+display_name = ["*WiFi万能钥匙*", "*WiFiMasterKey*"]
+publisher = ["*连尚*"]
+install_location = ['*\WiFiMasterKey*']
+
+[rules.cleanup]
+startup = ["*WiFi万能钥匙*", "*WiFiMasterKey*"]
+tasks = ["*WiFi万能钥匙*", "*WiFiMasterKey*"]
+processes = ["WiFiMasterKey*.exe"]
+paths = [
+    '%ProgramFiles(x86)%\WiFiMasterKey*',
+    '%ProgramFiles%\WiFiMasterKey*',
+]
+
+# ---------------------------------------------------------------------------
+# 搜狗输入法 / 搜狗浏览器 / 搜狗壁纸
+# 来源：调研报告第二节 #11；火绒 2025-09 报告（输入法云控下发模块篡改浏览器配置）；
+# 36氪 2025-11；rogue-cleaner Extended；搜狗输入法默认目录 SogouInput 版本号子目录、
+# 进程 SGTool.exe / SogouCloud.exe；搜狗浏览器进程 SogouExplorer.exe。
+# 仅按产品名与安装目录匹配，不使用 *Sogou* / *搜狗* 跨产品通配。
+# ---------------------------------------------------------------------------
+[[rules]]
+id = "sogou-suite"
+name = "搜狗输入法 / 搜狗浏览器 / 搜狗壁纸"
+vendor = "北京搜狗科技"
+category = "pup"
+severity = "medium"
+description = "搜狗输入法（火绒 2025-09 报告指出其云控下发模块篡改浏览器配置）、搜狗浏览器、搜狗壁纸带推广；清理输入法会移除中文输入能力。"
+caution = "搜狗输入法被清理后系统可能失去中文输入，请先安装并启用替代输入法（如微软拼音）；如仍需使用请用 --exclude sogou-suite 跳过。"
+
+[rules.match]
+display_name = ["*搜狗输入法*", "*搜狗浏览器*", "*搜狗壁纸*"]
+install_location = ['*\SogouInput*', '*\SogouExplorer*', '*\SogouWallpaper*']
+
+[rules.cleanup]
+startup = [
+    "*搜狗输入法*",
+    "*搜狗浏览器*",
+    "*搜狗壁纸*",
+    "*SogouInput*",
+    "*SogouExplorer*",
+    "*SogouWallpaper*",
+]
+tasks = [
+    "*搜狗输入法*",
+    "*搜狗浏览器*",
+    "*搜狗壁纸*",
+    "*SogouInput*",
+    "*SogouExplorer*",
+    "*SogouWallpaper*",
+]
+processes = [
+    "SGTool.exe",
+    "SogouCloud.exe",
+    "SogouExplorer.exe",
+    "SogouWallpaper*.exe",
+]
+paths = [
+    '%ProgramFiles(x86)%\SogouInput*',
+    '%ProgramFiles%\SogouInput*',
+    '%ProgramFiles(x86)%\SogouExplorer*',
+    '%ProgramFiles%\SogouExplorer*',
+    '%ProgramFiles(x86)%\SogouWallpaper*',
+    '%ProgramFiles%\SogouWallpaper*',
+]
+
+# ---------------------------------------------------------------------------
+# 腾讯电脑管家 / 腾讯软件管理（安全防护软件，谨慎清理）
+# 来源：调研报告第二节 #12；rogue-cleaner Extended；社区“十大流氓软件”；
+# 腾讯支持社区样本记录 C:\Program Files (x86)\Tencent\QQPCMgr。
+# 不使用 *腾讯* 发布者通配，避免误伤微信、QQ 等其它腾讯软件。
+# ---------------------------------------------------------------------------
+[[rules]]
+id = "tencent-pcmanager"
+name = "腾讯电脑管家 / 腾讯软件管理"
+vendor = "腾讯科技（Tencent）"
+category = "unwanted-security"
+severity = "high"
+description = "腾讯电脑管家、腾讯软件管理属于安全防护/软件管理软件，常捆绑安装、常驻后台并带弹窗推广；清理即卸载。"
+caution = "清理会移除腾讯电脑管家的安全防护，请先确认 Microsoft Defender 或其他杀毒软件正常可用；需要保留时用 --exclude tencent-pcmanager 跳过。本规则不使用 *腾讯* 发布者通配，不会影响微信、QQ 等其它腾讯软件。"
+
+[rules.match]
+display_name = ["*腾讯电脑管家*", "*腾讯软件管理*"]
+install_location = ['*\Tencent\QQPCMgr*']
+
+[rules.cleanup]
+startup = ["*腾讯电脑管家*", "*腾讯软件管理*", "*QQPCMgr*"]
+tasks = ["*腾讯电脑管家*", "*腾讯软件管理*"]
+services = ["QQPCMgr*", "QQPC*"]
+processes = [
+    "QQPCMgr.exe",
+    "QQPCMgrSvc.exe",
+    "QQPCTray.exe",
+    "QQPCRTP.exe",
+]
+paths = [
+    '%ProgramFiles(x86)%\Tencent\QQPCMgr*',
+    '%ProgramFiles%\Tencent\QQPCMgr*',
+    '%ProgramData%\Tencent\QQPCMgr*',
+]
+
+# ---------------------------------------------------------------------------
+# QQ 浏览器
+# 来源：调研报告第二节 #13；rogue-cleaner Extended；社区名单；
+# 默认安装目录 C:\Program Files (x86)\Tencent\QQBrowser，进程 QQBrowser.exe。
+# 不使用 *腾讯* 发布者通配。
+# ---------------------------------------------------------------------------
+[[rules]]
+id = "qq-browser"
+name = "QQ 浏览器"
+vendor = "腾讯科技（Tencent）"
+category = "bundleware"
+severity = "medium"
+description = "QQ 浏览器常随其它软件捆绑安装，并带导航推广与弹窗（社区名单与调研记录）。"
+caution = "如仍在使用 QQ 浏览器，请用 --exclude qq-browser 跳过；本规则不使用 *腾讯* 发布者通配，不会影响微信、QQ 等其它腾讯软件。"
+
+[rules.match]
+display_name = ["*QQ浏览器*"]
+install_location = ['*\Tencent\QQBrowser*']
+
+[rules.cleanup]
+startup = ["*QQ浏览器*", "*QQBrowser*"]
+tasks = ["*QQ浏览器*", "*QQBrowser*"]
+processes = ["QQBrowser.exe"]
+paths = [
+    '%ProgramFiles(x86)%\Tencent\QQBrowser*',
+    '%ProgramFiles%\Tencent\QQBrowser*',
+]
+
+# ---------------------------------------------------------------------------
+# 百度卫士 / 百度杀毒 / 百度浏览器（安全防护软件，谨慎清理）
+# 来源：调研报告第二节 #14；rogue-cleaner Extended；ijinshan/ZOL 记录默认目录
+# C:\Program Files\baidu 下的 BaiduSd（杀毒）、BaiduAn（卫士）、BaiduBrowser。
+# 不使用 *百度* 发布者通配，不影响百度网盘等其它百度软件。
+# ---------------------------------------------------------------------------
+[[rules]]
+id = "baidu-security"
+name = "百度卫士 / 百度杀毒 / 百度浏览器"
+vendor = "百度（Baidu）"
+category = "unwanted-security"
+severity = "high"
+description = "百度卫士、百度杀毒、百度浏览器曾以捆绑方式大量安装并常驻后台（社区“流氓软件”名单与默认安装目录资料）；清理安全软件会移除其防护。"
+caution = "清理会卸载百度卫士/百度杀毒等安全防护软件，请先确认 Microsoft Defender 或其他杀毒软件可用；需要保留时用 --exclude baidu-security 跳过。本规则不使用 *百度* 发布者通配，不会影响百度网盘等其它百度软件。"
+
+[rules.match]
+display_name = ["*百度卫士*", "*百度杀毒*", "*百度浏览器*"]
+install_location = [
+    '*\baidu\BaiduSd*',
+    '*\baidu\BaiduAn*',
+    '*\baidu\BaiduBrowser*',
+]
+
+[rules.cleanup]
+startup = ["*百度卫士*", "*百度杀毒*", "*百度浏览器*"]
+tasks = ["*百度卫士*", "*百度杀毒*", "*百度浏览器*"]
+processes = ["BaiduSd*.exe", "BaiduAn*.exe", "BaiduBrowser*.exe"]
+paths = [
+    '%ProgramFiles%\baidu\BaiduSd*',
+    '%ProgramFiles(x86)%\baidu\BaiduSd*',
+    '%ProgramFiles%\baidu\BaiduAn*',
+    '%ProgramFiles(x86)%\baidu\BaiduAn*',
+    '%ProgramFiles%\baidu\BaiduBrowser*',
+    '%ProgramFiles(x86)%\baidu\BaiduBrowser*',
+]
+
+# ---------------------------------------------------------------------------
+# 迅雷 / 迅雷影音 / 迅雷看看（主流下载工具，谨慎清理）
+# 来源：调研报告第二节 #15；百度黑名单（P2P 下载器）；黑猫投诉；
+# 默认目录 Thunder Network\Thunder，迅雷影音目录 Thunder Network\Xmp；
+# 进程 Thunder.exe / ThunderPlatform.exe 见社区讨论。
+# ---------------------------------------------------------------------------
+[[rules]]
+id = "xunlei"
+name = "迅雷 / 迅雷影音 / 迅雷看看"
+vendor = "深圳市迅雷网络技术有限公司"
+category = "bundleware"
+severity = "medium"
+description = "迅雷、迅雷影音、迅雷看看属于主流下载/播放工具，但广告弹窗、后台常驻与捆绑推广投诉较多；按产品名精确匹配，不构成恶意软件认定。"
+caution = "这是主流下载工具，不是典型恶意软件；如仍在使用请用 --exclude xunlei 跳过。"
+
+[rules.match]
+display_name = ["*迅雷*"]
+install_location = [
+    '*\Thunder Network\Thunder*',
+    '*\Thunder Network\Xmp*',
+]
+
+[rules.cleanup]
+startup = ["*迅雷*", "*Thunder Network*"]
+tasks = ["*迅雷*", "*Thunder Network*"]
+processes = ["Thunder.exe", "ThunderPlatform.exe"]
+paths = [
+    '%ProgramFiles(x86)%\Thunder Network\Thunder*',
+    '%ProgramFiles%\Thunder Network\Thunder*',
+    '%ProgramFiles(x86)%\Thunder Network\Xmp*',
+    '%ProgramFiles%\Thunder Network\Xmp*',
+]
+
+# ---------------------------------------------------------------------------
+# 瑞星杀毒（安全防护软件，谨慎清理）
+# 来源：调研报告第二节 #16；百度黑名单（第七名）；ZOL 捆绑安装资料；
+# advanceduninstaller 记录 C:\Program Files\Rising\RAV 与 RavMonD.exe；
+# 进程 RavMon.exe / RavTask.exe 来自报告线索。
+# ---------------------------------------------------------------------------
+[[rules]]
+id = "rising-antivirus"
+name = "瑞星杀毒"
+vendor = "北京瑞星"
+category = "unwanted-security"
+severity = "high"
+description = "瑞星杀毒/瑞星安全软件常被捆绑安装、常驻后台并带推广；清理即卸载安全防护。"
+caution = "清理会移除瑞星的防护，请先确认 Microsoft Defender 或其他杀毒软件可用；需要保留时用 --exclude rising-antivirus 跳过。"
+
+[rules.match]
+display_name = ["*瑞星*"]
+publisher = ["*瑞星*"]
+
+[rules.cleanup]
+startup = ["*瑞星*"]
+tasks = ["*瑞星*"]
+processes = ["RavMon.exe", "RavMonD.exe", "RavTask.exe"]
+paths = [
+    '%ProgramFiles(x86)%\Rising*',
+    '%ProgramFiles%\Rising*',
+    '%ProgramData%\Rising*',
 ]
