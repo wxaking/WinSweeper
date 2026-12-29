@@ -6,6 +6,14 @@
 # - 同一已安装程序只归属第一条命中的规则，因此更精确的产品规则放在宽泛的厂商匹配之前。
 # - cleanup.paths 与 cleanup.registry_keys 中，通配符只允许出现在最后一段，
 #   且最后一段在通配符前至少要有 2 个固定字符。程序在删除前还会再做一次安全校验。
+# - 每条规则的 cleanup 覆盖六类持久化入口：startup、tasks、services、processes、paths、
+#   registry_keys；flash-center 因安装目录位于受保护系统目录，cleanup.paths 为空，
+#   只通过卸载项/服务/进程/启动项/计划任务/厂商注册表键清理，绝不放宽路径校验。
+# - 防静默重装：规则覆盖更新/守护/下载器组件与静默安装计划任务，并清理 %TEMP% 下的
+#   厂商专属安装包/下载缓存；执行器按“进程树→服务→计划任务→启动项→卸载器→
+#   残留注册表/目录→复扫”顺序清理，失败文件写入 PendingFileRenameOperations
+#   与下次扫描补删清单。服务/任务/进程名有公开资料佐证，但尚未在真实 Windows 10/11
+#   逐样本验证；模式均限定在具体产品名/安装目录/厂商目录内，避免跨产品通配。
 # - 如需跳过某条规则：winsweeper clean --exclude <规则 id>
 # - 规则意见不同（例如想保留某个工具）：复制本文件到别处删改后，用 --rules <文件> 指定。
 # - 规则来源：yuwill_bot 2026-12-29 调研报告（火绒安全 2025 年多份报告、rogue-cleaner、
@@ -37,23 +45,36 @@ display_name = [
 publisher = ["*二三四五*", "*2345.com*"]
 install_location = ['*\2345*']
 
+# 防复活补充：好压/HaoZip 的目录、启动项、计划任务、进程、注册表与安装缓存均已覆盖。
+# 来源：调研报告第二、三节；2345Soft/HaoZip 安装路径见 ZOL 等卸载资料。
 [rules.cleanup]
 startup = ["*2345*", "*二三四五*", "*好压*", "*HaoZip*"]
 tasks = ["*2345*", "*二三四五*", "*好压*", "*HaoZip*"]
-services = ["2345*"]
-processes = ["2345*.exe"]
+services = ["2345*", "*HaoZip*"]
+processes = ["2345*.exe", "HaoZip*.exe"]
 paths = [
     '%ProgramFiles(x86)%\2345*',
     '%ProgramFiles%\2345*',
     '%ProgramData%\2345*',
     '%LOCALAPPDATA%\2345*',
     '%APPDATA%\2345*',
+    '%ProgramFiles%\HaoZip*',
+    '%ProgramFiles(x86)%\HaoZip*',
+    '%ProgramData%\HaoZip*',
+    '%LOCALAPPDATA%\HaoZip*',
+    '%APPDATA%\HaoZip*',
+    '%TEMP%\2345*',
+    '%TEMP%\HaoZip*',
 ]
 registry_keys = [
     'HKLM\SOFTWARE\WOW6432Node\2345*',
     'HKLM\SOFTWARE\2345*',
     'HKCU\Software\2345*',
+    'HKLM\SOFTWARE\HaoZip*',
+    'HKLM\SOFTWARE\WOW6432Node\HaoZip*',
+    'HKCU\Software\HaoZip*',
 ]
+
 
 # ---------------------------------------------------------------------------
 # 小鸟壁纸（必须排在 360-suite 之前：公开样本中它带有奇虎签名，
@@ -74,17 +95,41 @@ caution = "如仍在使用该壁纸软件，请用 --exclude birdwallpaper 跳�
 display_name = ["*小鸟壁纸*", "*BirdWallpaper*"]
 install_location = ['*\BirdWallpaper*']
 
+# 防复活补充：birdwatcher.exe 守护进程、BirdWallpaper 服务、静默安装/智能安装计划任务与安装缓存；
+# 来源：调研报告第二节 #1、第三节；火绒 2025-11 报告、社区卸载问答（birdwatcher/安装任务）。
 [rules.cleanup]
-startup = ["*小鸟壁纸*", "*BirdWallpaper*"]
-tasks = ["*小鸟壁纸*", "*BirdWallpaper*"]
-processes = ["birdwallpaper.exe"]
+startup = [
+    "*小鸟壁纸*",
+    "*BirdWallpaper*",
+    "*BirdWallpaper*Install*",
+    "*小鸟壁纸*安装*",
+    "*小鸟壁纸*智能*",
+]
+tasks = [
+    "*小鸟壁纸*",
+    "*BirdWallpaper*",
+    "*BirdWallpaper*Install*",
+    "*小鸟壁纸*安装*",
+    "*小鸟壁纸*智能*",
+]
+services = ["BirdWallpaper*", "*BirdWallpaper*", "*小鸟壁纸*"]
+processes = ["birdwallpaper.exe", "birdwatcher.exe", "BirdWallpaper*.exe"]
 paths = [
     '%ProgramFiles(x86)%\BirdWallpaper*',
     '%ProgramFiles%\BirdWallpaper*',
     '%ProgramData%\BirdWallpaper*',
     '%LOCALAPPDATA%\BirdWallpaper*',
     '%APPDATA%\BirdWallpaper*',
+    '%TEMP%\BirdWallpaper*',
 ]
+registry_keys = [
+    'HKCU\Software\BirdWallpaper*',
+    'HKCU\Software\小鸟壁纸*',
+    'HKCU\Software\birdwatcher*',
+    'HKLM\SOFTWARE\BirdWallpaper*',
+    'HKLM\SOFTWARE\WOW6432Node\BirdWallpaper*',
+]
+
 
 # ---------------------------------------------------------------------------
 # 360 全家桶（已扩展：360画报、masterwallpaper.exe、360Wallpaper.exe）
@@ -115,18 +160,51 @@ display_name = [
 publisher = ["*奇虎科技*", "*360.cn*"]
 install_location = ['*\360*']
 
+# 防复活补充：360Update/LiveUpdate360 更新服务与进程、\360safe\360SafeLiveUpdate 与
+# \360safe\360SafeUpdateTask 任务、360WallpaperService、masterwallpaper 与 360 下载/安装缓存。
+# 来源：调研报告第二、三节；火绒 2025-07 报告与社区断根资料（任务名/服务名以公开资料为准）。
 [rules.cleanup]
-startup = ["360*", "*360安全*", "*360杀毒*", "*360软件管家*", "*360画报*"]
-tasks = ["360*", "*360安全*", "*360杀毒*", "*360软件管家*", "*360画报*"]
-services = ["360*"]
+startup = [
+    "360*",
+    '*\360*',
+    "*奇虎*",
+    "*QHSafe*",
+    "*LiveUpdate360*",
+    "*masterwallpaper*",
+    "*360Wallpaper*",
+]
+tasks = [
+    "360*",
+    '*\360*',
+    "*360safe*",
+    "*360SafeLiveUpdate*",
+    "*360SafeUpdateTask*",
+    "*360Update*",
+    "*LiveUpdate360*",
+    "*QHSafe*",
+    "*masterwallpaper*",
+    "*360Wallpaper*",
+]
+services = [
+    "360*",
+    '*\360*',
+    "QHSafe*",
+    "QHActiveDefense*",
+    "LiveUpdate360*",
+    "*360Wallpaper*",
+    "masterwallpaper*",
+]
 processes = [
     "360*.exe",
     "LiveUpdate360.exe",
     "SoftMgrLite.exe",
     "QHSafeTray.exe",
+    "QHActiveDefense.exe",
     "masterwallpaper.exe",
     "360Wallpaper.exe",
     "360WallpaperService.exe",
+    "360Update.exe",
+    "360Updater.exe",
 ]
 paths = [
     '%ProgramFiles(x86)%\360*',
@@ -134,12 +212,10 @@ paths = [
     '%ProgramData%\360*',
     '%LOCALAPPDATA%\360*',
     '%APPDATA%\360*',
+    '%TEMP%\360*',
 ]
-registry_keys = [
-    'HKLM\SOFTWARE\WOW6432Node\360*',
-    'HKLM\SOFTWARE\360*',
-    'HKCU\Software\360*',
-]
+registry_keys = ['HKLM\SOFTWARE\WOW6432Node\360*', 'HKLM\SOFTWARE\360*', 'HKCU\Software\360*']
+
 
 # ---------------------------------------------------------------------------
 # 金山 PDF（放在 kingsoft-antivirus 之前，避免其 publisher *金山网络* 抢先命中）
@@ -159,14 +235,27 @@ caution = "若办公或阅读依赖金山 PDF，请用 --exclude kingsoft-pdf �
 display_name = ["*金山PDF*", "*Kingsoft PDF*"]
 install_location = ['*\Kingsoft\Kingsoft PDF*']
 
+# 防复活补充：仅针对 Kingsoft PDF 目录/产品名的服务、任务、进程、注册表键与临时缓存，
+# 不使用 *Kingsoft* 跨产品通配，避免误伤 WPS Office / 金山毒霸。
 [rules.cleanup]
-startup = ["*金山PDF*", "*Kingsoft PDF*"]
-tasks = ["*金山PDF*", "*Kingsoft PDF*"]
+startup = ["*金山PDF*", "*Kingsoft PDF*", "*KingsoftPDF*"]
+tasks = ["*金山PDF*", "*Kingsoft PDF*", "*KingsoftPDF*"]
+services = ["*Kingsoft PDF*", "*KingsoftPDF*", "*金山PDF*"]
+processes = ["kpdf*.exe", "KPDF*.exe", "KingsoftPDF*.exe"]
 paths = [
     '%LOCALAPPDATA%\Kingsoft\Kingsoft PDF*',
     '%ProgramFiles(x86)%\Kingsoft\Kingsoft PDF*',
     '%ProgramFiles%\Kingsoft\Kingsoft PDF*',
+    '%APPDATA%\Kingsoft\Kingsoft PDF*',
+    '%ProgramData%\Kingsoft\Kingsoft PDF*',
+    '%TEMP%\KingsoftPDF*',
 ]
+registry_keys = [
+    'HKCU\Software\Kingsoft\Kingsoft PDF*',
+    'HKLM\SOFTWARE\Kingsoft\Kingsoft PDF*',
+    'HKLM\SOFTWARE\WOW6432Node\Kingsoft\Kingsoft PDF*',
+]
+
 
 # ---------------------------------------------------------------------------
 # 金山毒霸（安全防护软件，谨慎清理）
@@ -185,21 +274,63 @@ display_name = ["*金山毒霸*", "*Kingsoft Antivirus*", "*猎豹安全*"]
 publisher = ["*金山网络*", "*Kingsoft Network*"]
 install_location = ['*\Kingsoft\Kingsoft Antivirus*', '*\Kingsoft\Antivirus*']
 
+# 防复活补充：将原有 *猎豹* 启动项/任务模式收紧为 *猎豹安全*，避免误伤猎豹浏览器；
+# 补充 kxe/kavstart 服务与进程、Kingsoft\Antivirus 目录与注册表键；清理前会清除服务失败恢复动作。
 [rules.cleanup]
-startup = ["*金山毒霸*", "*猎豹*", "*kxetray*", "*kxescore*"]
-tasks = ["*金山毒霸*", "*猎豹*", "*kxetray*"]
-processes = ["kxetray.exe", "kxescore.exe", "kxecenter.exe", "kxe.exe", "kavstart.exe"]
+startup = [
+    "*金山毒霸*",
+    "*猎豹安全*",
+    "*Kingsoft Antivirus*",
+    "*kxetray*",
+    "*kxescore*",
+    "*kxecenter*",
+    "*kavstart*",
+]
+tasks = [
+    "*金山毒霸*",
+    "*猎豹安全*",
+    "*Kingsoft Antivirus*",
+    "*kxetray*",
+    "*kxescore*",
+    "*kxecenter*",
+]
+services = [
+    "kxetray*",
+    "kxescore*",
+    "kxecenter*",
+    "kxe*",
+    "kavstart*",
+    "KWatch*",
+    '*Kingsoft\Kingsoft Antivirus*',
+    "*金山毒霸*",
+]
+processes = [
+    "kxetray*.exe",
+    "kxescore*.exe",
+    "kxecenter*.exe",
+    "kxe.exe",
+    "kavstart*.exe",
+]
 paths = [
     '%ProgramFiles(x86)%\Kingsoft\Kingsoft Antivirus*',
     '%ProgramFiles%\Kingsoft\Kingsoft Antivirus*',
+    '%ProgramFiles(x86)%\Kingsoft\Antivirus*',
+    '%ProgramFiles%\Kingsoft\Antivirus*',
     '%ProgramData%\Kingsoft\Kingsoft Antivirus*',
     '%ProgramData%\Kingsoft\Antivirus*',
+    '%LOCALAPPDATA%\Kingsoft\Kingsoft Antivirus*',
+    '%APPDATA%\Kingsoft\Kingsoft Antivirus*',
+    '%TEMP%\KingsoftAntivirus*',
 ]
 registry_keys = [
     'HKLM\SOFTWARE\WOW6432Node\Kingsoft\Kingsoft Antivirus*',
     'HKLM\SOFTWARE\Kingsoft\Kingsoft Antivirus*',
     'HKCU\Software\Kingsoft\Kingsoft Antivirus*',
+    'HKLM\SOFTWARE\Kingsoft\Antivirus*',
+    'HKLM\SOFTWARE\WOW6432Node\Kingsoft\Antivirus*',
+    'HKCU\Software\Kingsoft\Antivirus*',
 ]
+
 
 # ---------------------------------------------------------------------------
 # 元气桌面 / 元气壁纸（放在 liebao-browser 之前，避免猎豹出版商签名抢先命中）
@@ -220,16 +351,33 @@ caution = "如仍在使用元气桌面/元气壁纸，请用 --exclude yuanqi-de
 display_name = ["*元气桌面*", "*元气壁纸*"]
 install_location = ['*\cmcm\kdesk*']
 
+# 防复活补充：kdesk/kwallpaper 的启动项、计划任务、服务、进程、注册表键与安装缓存均已覆盖。
 [rules.cleanup]
-startup = ["*元气桌面*", "*元气壁纸*"]
-tasks = ["*元气桌面*", "*元气壁纸*"]
+startup = ["*元气桌面*", "*元气壁纸*", "*kdesk*", "*kwallpaper*"]
+tasks = ["*元气桌面*", "*元气壁纸*", "*kdesk*", "*kwallpaper*"]
+services = ["kdesk*", "kwallpaper*", "*元气桌面*", "*元气壁纸*"]
 processes = ["kdesk*.exe", "kwallpaper*.exe"]
 paths = [
     '%ProgramFiles(x86)%\cmcm\kdesk*',
     '%ProgramFiles%\cmcm\kdesk*',
+    '%ProgramFiles(x86)%\kdesk*',
+    '%ProgramFiles%\kdesk*',
+    '%PROGRAMDATA%\kdesk*',
     '%APPDATA%\kdesk*',
     '%LOCALAPPDATA%\kdesk*',
+    '%TEMP%\kdesk*',
+    '%TEMP%\kwallpaper*',
 ]
+registry_keys = [
+    'HKCU\Software\kdesk*',
+    'HKCU\Software\kwallpaper*',
+    'HKCU\Software\cmcm\kdesk*',
+    'HKLM\SOFTWARE\cmcm\kdesk*',
+    'HKLM\SOFTWARE\WOW6432Node\cmcm\kdesk*',
+    'HKLM\SOFTWARE\kdesk*',
+    'HKLM\SOFTWARE\WOW6432Node\kdesk*',
+]
+
 
 # ---------------------------------------------------------------------------
 # 猎豹浏览器
@@ -248,9 +396,11 @@ display_name = ["*猎豹浏览器*", "*Liebao*"]
 publisher = ["*猎豹移动*", "*Liebao*"]
 install_location = ['*\Liebao*']
 
+# 防复活补充：服务/启动项/任务仅匹配 Liebao 与猎豹浏览器产品名，不使用 *豹趣* 跨产品通配。
 [rules.cleanup]
 startup = ["*猎豹浏览器*", "*Liebao*"]
 tasks = ["*猎豹浏览器*", "*Liebao*"]
+services = ["Liebao*", "*Liebao*", "*猎豹浏览器*"]
 processes = ["Liebao*.exe", "liebao*.exe"]
 paths = [
     '%ProgramFiles(x86)%\Liebao*',
@@ -258,12 +408,10 @@ paths = [
     '%ProgramData%\Liebao*',
     '%LOCALAPPDATA%\Liebao*',
     '%APPDATA%\Liebao*',
+    '%TEMP%\Liebao*',
 ]
-registry_keys = [
-    'HKLM\SOFTWARE\WOW6432Node\Liebao*',
-    'HKLM\SOFTWARE\Liebao*',
-    'HKCU\Software\Liebao*',
-]
+registry_keys = ['HKLM\SOFTWARE\WOW6432Node\Liebao*', 'HKLM\SOFTWARE\Liebao*', 'HKCU\Software\Liebao*']
+
 
 # ---------------------------------------------------------------------------
 # 鲁大师系关联推广产品（必须排在 ludashi 之前：鲁大师规则已有 publisher *奇鲁*，
@@ -300,6 +448,8 @@ display_name = [
 publisher = ["*天津简诚*", "*赫赫有盾*", "*天津欣远*"]
 install_location = ['*\TabXExplorer*', '*\LDSGameMaster*']
 
+# 防复活补充：按精确产品名补充服务/启动项/计划任务/进程/注册表键；不加入 *Ludashi* 或宽泛清理/护眼/粉碎词，
+# 以免把鲁大师本体抢到本规则；路径只列 TabXExplorer、LDSGameMaster 等已核实目录。
 [rules.cleanup]
 startup = [
     "*TabXExplorer*",
@@ -309,6 +459,7 @@ startup = [
     "*花瓣护眼*",
     "*DataLock*",
     "*Browser Guard*",
+    "*BrowserGuard*",
     "*C盘瘦身*",
     "*AI智能磁盘清理*",
     "*重复文件清理*",
@@ -323,25 +474,71 @@ tasks = [
     "*花瓣护眼*",
     "*DataLock*",
     "*Browser Guard*",
+    "*BrowserGuard*",
     "*C盘瘦身*",
     "*AI智能磁盘清理*",
     "*重复文件清理*",
     "*手机模拟大师*",
     "*LDSGameMaster*",
 ]
+services = [
+    "TabXExplorer*",
+    "LDSGameMaster*",
+    "DataLock*",
+    "DXRepair*",
+    "小蓝鸽*",
+    "大力文件粉碎*",
+    "花瓣护眼*",
+    "C盘瘦身*",
+    "AI智能磁盘清理*",
+    "重复文件清理*",
+    "手机模拟大师*",
+    "Browser Guard*",
+    "BrowserGuard*",
+]
 processes = [
     "TabXExplorer*.exe",
     "DXRepair*.exe",
     "DataLock*.exe",
     "LDSGameMaster*.exe",
+    "Browser Guard*.exe",
+    "BrowserGuard*.exe",
+    "小蓝鸽*.exe",
+    "大力文件粉碎*.exe",
+    "花瓣护眼*.exe",
+    "C盘瘦身*.exe",
+    "AI智能磁盘清理*.exe",
+    "重复文件清理*.exe",
+    "手机模拟大师*.exe",
 ]
 paths = [
     '%APPDATA%\TabXExplorer*',
+    '%LOCALAPPDATA%\TabXExplorer*',
+    '%ProgramData%\TabXExplorer*',
+    '%ProgramFiles%\TabXExplorer*',
+    '%ProgramFiles(x86)%\TabXExplorer*',
     '%LOCALAPPDATA%\LDSGameMaster*',
+    '%APPDATA%\LDSGameMaster*',
     '%ProgramFiles(x86)%\LDSGameMaster*',
     '%ProgramFiles%\LDSGameMaster*',
     '%ProgramData%\LDSGameMaster*',
+    '%TEMP%\TabXExplorer*',
+    '%TEMP%\LDSGameMaster*',
 ]
+registry_keys = [
+    'HKCU\Software\TabXExplorer*',
+    'HKLM\SOFTWARE\TabXExplorer*',
+    'HKLM\SOFTWARE\WOW6432Node\TabXExplorer*',
+    'HKCU\Software\LDSGameMaster*',
+    'HKLM\SOFTWARE\LDSGameMaster*',
+    'HKLM\SOFTWARE\WOW6432Node\LDSGameMaster*',
+    'HKCU\Software\DataLock*',
+    'HKCU\Software\小蓝鸽*',
+    'HKCU\Software\花瓣护眼*',
+    'HKCU\Software\重复文件清理*',
+    'HKCU\Software\LDSGame*',
+]
+
 
 # ---------------------------------------------------------------------------
 # 鲁大师
@@ -360,23 +557,28 @@ display_name = ["*鲁大师*", "*Ludashi*"]
 publisher = ["*Ludashi*", "*鲁大师*", "*奇鲁*"]
 install_location = ['*\Ludashi*', '*\鲁大师*']
 
+# 防复活补充：LudashiService 服务与 LudashiService.exe/LudashiUpdate.exe 守护/更新组件（公开排障资料），
+# 以及 %TEMP%\Ludashi* 安装缓存。
 [rules.cleanup]
-startup = ["*鲁大师*", "*Ludashi*"]
-tasks = ["*鲁大师*", "*Ludashi*"]
-services = ["Ludashi*"]
-processes = ["Ludashi*.exe", "鲁大师*.exe"]
+startup = ["*鲁大师*", "*Ludashi*", "*LudashiService*"]
+tasks = ["*鲁大师*", "*Ludashi*", "*LudashiService*"]
+services = ["Ludashi*", "*LudashiService*", "*鲁大师*"]
+processes = ["Ludashi*.exe", "鲁大师*.exe", "LudashiService.exe", "LudashiUpdate.exe"]
 paths = [
     '%ProgramFiles(x86)%\Ludashi*',
     '%ProgramFiles%\Ludashi*',
     '%ProgramData%\Ludashi*',
     '%LOCALAPPDATA%\Ludashi*',
     '%APPDATA%\Ludashi*',
+    '%TEMP%\Ludashi*',
 ]
 registry_keys = [
     'HKLM\SOFTWARE\WOW6432Node\Ludashi*',
     'HKLM\SOFTWARE\Ludashi*',
     'HKCU\Software\Ludashi*',
+    'HKLM\SOFTWARE\LudashiService*',
 ]
+
 
 # ---------------------------------------------------------------------------
 # 快压（KuaiZip）
@@ -395,9 +597,12 @@ display_name = ["*快压*", "*KuaiZip*"]
 publisher = ["*KuaiZip*"]
 install_location = ['*\KuaiZip*']
 
+# 防复活补充：公开资料未检索到独立服务名，services 仅按 KuaiZip 安装目录路径匹配兜底，
+# 并清理 %TEMP%\KuaiZip* 安装/下载缓存。
 [rules.cleanup]
 startup = ["*快压*", "*KuaiZip*"]
 tasks = ["*快压*", "*KuaiZip*"]
+services = ["KuaiZip*", "*KuaiZip*"]
 processes = ["KuaiZip*.exe"]
 paths = [
     '%ProgramFiles(x86)%\KuaiZip*',
@@ -405,12 +610,10 @@ paths = [
     '%ProgramData%\KuaiZip*',
     '%LOCALAPPDATA%\KuaiZip*',
     '%APPDATA%\KuaiZip*',
+    '%TEMP%\KuaiZip*',
 ]
-registry_keys = [
-    'HKLM\SOFTWARE\WOW6432Node\KuaiZip*',
-    'HKLM\SOFTWARE\KuaiZip*',
-    'HKCU\Software\KuaiZip*',
-]
+registry_keys = ['HKLM\SOFTWARE\WOW6432Node\KuaiZip*', 'HKLM\SOFTWARE\KuaiZip*', 'HKCU\Software\KuaiZip*']
+
 
 # ---------------------------------------------------------------------------
 # 驱动人生
@@ -429,22 +632,29 @@ display_name = ["*驱动人生*", "*DriverLife*"]
 publisher = ["*驱动人生*", "*DriverLife*"]
 install_location = ['*\DriverLife*', '*\驱动人生*']
 
+# 防复活补充：补 DriveTheLife 别名（服务/启动项/任务/进程/注册表）与安装缓存。
 [rules.cleanup]
-startup = ["*驱动人生*", "*DriverLife*"]
-tasks = ["*驱动人生*", "*DriverLife*"]
-processes = ["DriverLife*.exe", "驱动人生*.exe"]
+startup = ["*驱动人生*", "*DriverLife*", "*DriveTheLife*"]
+tasks = ["*驱动人生*", "*DriverLife*", "*DriveTheLife*"]
+services = ["DriverLife*", "DriveTheLife*", "*驱动人生*"]
+processes = ["DriverLife*.exe", "驱动人生*.exe", "DriveTheLife*.exe"]
 paths = [
     '%ProgramFiles(x86)%\DriverLife*',
     '%ProgramFiles%\DriverLife*',
     '%ProgramData%\DriverLife*',
     '%LOCALAPPDATA%\DriverLife*',
     '%APPDATA%\DriverLife*',
+    '%TEMP%\DriverLife*',
 ]
 registry_keys = [
     'HKLM\SOFTWARE\WOW6432Node\DriverLife*',
     'HKLM\SOFTWARE\DriverLife*',
     'HKCU\Software\DriverLife*',
+    'HKCU\Software\DriveTheLife*',
+    'HKLM\SOFTWARE\DriveTheLife*',
+    'HKLM\SOFTWARE\WOW6432Node\DriveTheLife*',
 ]
+
 
 # ---------------------------------------------------------------------------
 # 驱动精灵
@@ -463,9 +673,11 @@ display_name = ["*驱动精灵*", "*DriverGenius*"]
 publisher = ["*驱动精灵*", "*DriverGenius*"]
 install_location = ['*\DriverGenius*', '*\驱动精灵*']
 
+# 防复活补充：驱动精灵/DriverGenius 服务、启动项、任务、注册表与临时安装缓存。
 [rules.cleanup]
 startup = ["*驱动精灵*", "*DriverGenius*"]
 tasks = ["*驱动精灵*", "*DriverGenius*"]
+services = ["DriverGenius*", "*DriverGenius*", "*驱动精灵*"]
 processes = ["DriverGenius*.exe", "驱动精灵*.exe"]
 paths = [
     '%ProgramFiles(x86)%\DriverGenius*',
@@ -473,12 +685,14 @@ paths = [
     '%ProgramData%\DriverGenius*',
     '%LOCALAPPDATA%\DriverGenius*',
     '%APPDATA%\DriverGenius*',
+    '%TEMP%\DriverGenius*',
 ]
 registry_keys = [
     'HKLM\SOFTWARE\WOW6432Node\DriverGenius*',
     'HKLM\SOFTWARE\DriverGenius*',
     'HKCU\Software\DriverGenius*',
 ]
+
 
 # ---------------------------------------------------------------------------
 # 小智桌面 / 小智壁纸 / 小智双核浏览器
@@ -499,14 +713,52 @@ caution = "如仍需使用小智桌面/壁纸或浏览器，请用 --exclude xia
 display_name = ["*小智桌面*", "*小智壁纸*", "*小智双核浏览器*"]
 install_location = ['*\Cqttech\XZDesktop*']
 
+# 防复活补充：Cqttech XZ 系列进程/服务/启动项/任务、XZ 专属数据目录与注册表键。
+# 来源：调研报告第二节 #3；3DM 安装路径、官方 FAQ（XZMainRecord）、Cqttech 产品命名。
 [rules.cleanup]
-startup = ["*小智桌面*", "*小智壁纸*", "*小智双核浏览器*"]
-tasks = ["*小智桌面*", "*小智壁纸*", "*小智双核浏览器*"]
-processes = ["XZDesktop*.exe", "XZMainRecord.exe"]
+startup = [
+    "*小智桌面*",
+    "*小智壁纸*",
+    "*小智双核浏览器*",
+    "*XZDesktop*",
+    "*XZWallpaper*",
+    "*XZBrowser*",
+    '*Cqttech\XZ*',
+]
+tasks = [
+    "*小智桌面*",
+    "*小智壁纸*",
+    "*小智双核浏览器*",
+    "*XZDesktop*",
+    "*XZWallpaper*",
+    "*XZBrowser*",
+    '*Cqttech\XZ*',
+]
+services = ["XZDesktop*", "XZWallpaper*", "XZBrowser*", '*Cqttech\XZ*']
+processes = [
+    "XZDesktop*.exe",
+    "XZWallpaper*.exe",
+    "XZBrowser*.exe",
+    "XZMainRecord.exe",
+    "XZService*.exe",
+]
 paths = [
     '%ProgramFiles(x86)%\Cqttech\XZ*',
     '%ProgramFiles%\Cqttech\XZ*',
+    '%APPDATA%\Cqttech\XZ*',
+    '%LOCALAPPDATA%\Cqttech\XZ*',
+    '%ProgramData%\Cqttech\XZ*',
+    '%TEMP%\XZDesktop*',
 ]
+registry_keys = [
+    'HKCU\Software\Cqttech\XZ*',
+    'HKLM\SOFTWARE\Cqttech\XZ*',
+    'HKLM\SOFTWARE\WOW6432Node\Cqttech\XZ*',
+    'HKCU\Software\XZDesktop*',
+    'HKCU\Software\XZWallpaper*',
+    'HKCU\Software\小智*',
+]
+
 
 # ---------------------------------------------------------------------------
 # 布丁全家桶（桌面 / 压缩 / 跳跳 / 值购助手 / 智能云输入法 / 蒲公英 WiFi /
@@ -543,6 +795,8 @@ display_name = [
 publisher = ["*布丁跑跑*", "*布丁跳跳*", "*智领时代*"]
 install_location = ['*\PuddingDesktop*', '*\PuddingZip*', '*\WanMeiZip*', '*\WanNengZip*']
 
+# 防复活补充：PDService/PDLauncher/PDDesktop、Pudding/WanMeiZip/WanNengZip 的服务、任务、
+# 进程、数据/缓存目录与注册表键；来源：调研报告第二节 #4、ZOL 卸载资料、SoftCnKiller。
 [rules.cleanup]
 startup = [
     "*布丁桌面*",
@@ -558,6 +812,9 @@ startup = [
     "*PuddingZip*",
     "*WanMeiZip*",
     "*WanNengZip*",
+    "*PDService*",
+    "*PDLauncher*",
+    "*PDDesktop*",
 ]
 tasks = [
     "*布丁桌面*",
@@ -573,10 +830,24 @@ tasks = [
     "*PuddingZip*",
     "*WanMeiZip*",
     "*WanNengZip*",
+    "*PDService*",
+    "*PDLauncher*",
+    "*PDDesktop*",
 ]
-services = ["*PDService*"]
+services = [
+    "*PDService*",
+    "*PDLauncher*",
+    "*PDDesktop*",
+    "*PDService*",
+    "Pudding*",
+    "*布丁*",
+    "WanMeiZip*",
+    "WanNengZip*",
+]
 processes = [
-    "PDService.exe",
+    "PDService*.exe",
+    "PDDesktop*.exe",
+    "PDLauncher*.exe",
     "PuddingDesktop*.exe",
     "PuddingZip*.exe",
     "WanMeiZip*.exe",
@@ -589,13 +860,37 @@ paths = [
     '%ProgramFiles(x86)%\PuddingZip*',
     '%ProgramData%\Pudding*',
     '%APPDATA%\Pudding*',
+    '%LOCALAPPDATA%\Pudding*',
     '%LOCALAPPDATA%\PuddingZip*',
     '%USERPROFILE%\AppData\LocalLow\PuddingZip*',
     '%ProgramFiles%\WanMeiZip*',
     '%ProgramFiles(x86)%\WanMeiZip*',
     '%ProgramFiles%\WanNengZip*',
     '%ProgramFiles(x86)%\WanNengZip*',
+    '%LOCALAPPDATA%\WanMeiZip*',
+    '%LOCALAPPDATA%\WanNengZip*',
+    '%APPDATA%\WanMeiZip*',
+    '%APPDATA%\WanNengZip*',
+    '%TEMP%\Pudding*',
+    '%TEMP%\WanMeiZip*',
+    '%TEMP%\WanNengZip*',
 ]
+registry_keys = [
+    'HKCU\Software\PuddingDesktop*',
+    'HKCU\Software\PuddingZip*',
+    'HKCU\Software\WanMeiZip*',
+    'HKCU\Software\WanNengZip*',
+    'HKCU\Software\布丁*',
+    'HKLM\SOFTWARE\PuddingDesktop*',
+    'HKLM\SOFTWARE\PuddingZip*',
+    'HKLM\SOFTWARE\WanMeiZip*',
+    'HKLM\SOFTWARE\WanNengZip*',
+    'HKLM\SOFTWARE\WOW6432Node\PuddingDesktop*',
+    'HKLM\SOFTWARE\WOW6432Node\PuddingZip*',
+    'HKLM\SOFTWARE\WOW6432Node\WanMeiZip*',
+    'HKLM\SOFTWARE\WOW6432Node\WanNengZip*',
+]
+
 
 # ---------------------------------------------------------------------------
 # Flash 中心 / Flash 大厅 / Flash 助手 / FlashHelperService
@@ -611,17 +906,42 @@ vendor = "重庆重橙网络科技有限公司"
 category = "adware"
 severity = "high"
 description = "Flash 中心、Flash 大厅、Flash 助手及 FlashHelperService 常驻服务；Adobe Flash 停更后仍带弹窗推广。其文件位于受保护的 SysWOW64 目录，本规则不通过路径清理该目录。"
-caution = "Flash 组件位于 C:\\Windows\\SysWOW64\\Macromed\\Flash（受保护系统目录），本规则不会通过路径清理该目录，也不会放宽安全校验；若仍需兼容旧 Flash 内容，请用 --exclude flash-center 跳过。"
+caution = 'Flash 组件位于 C:\\Windows\\SysWOW64\\Macromed\\Flash（受保护系统目录），本规则不会通过路径清理该目录，也不会放宽安全校验；若仍需兼容旧 Flash 内容，请用 --exclude flash-center 跳过。'
 
 [rules.match]
 display_name = ["*Flash中心*", "*Flash大厅*", "*Flash助手*"]
 publisher = ["*重橙网络*"]
 
+# 防复活补充：补充厂商注册表键与 FlashCenter/FlashHelper 进程/服务/任务；
+# cleanup.paths 保持为空（C:\Windows\SysWOW64\Macromed\Flash 属受保护目录，不放宽校验）。
 [rules.cleanup]
-startup = ["*FlashHelper*", "*Flash中心*", "*Flash大厅*", "*Flash助手*"]
-tasks = ["*FlashHelper*", "*Flash中心*", "*Flash大厅*", "*Flash助手*"]
-services = ["*FlashHelperService*"]
-processes = ["FlashHelperService.exe", "FlashHelper.exe", "FlashCenter*.exe"]
+startup = [
+    "*FlashHelper*",
+    "*FlashCenter*",
+    "*Flash中心*",
+    "*Flash大厅*",
+    "*Flash助手*",
+]
+tasks = [
+    "*FlashHelper*",
+    "*FlashCenter*",
+    "*Flash中心*",
+    "*Flash大厅*",
+    "*Flash助手*",
+]
+services = ["*FlashHelperService*", "*FlashHelper*", "*FlashCenter*", "*Flash中心*"]
+processes = ["FlashHelperService.exe", "FlashHelper*.exe", "FlashCenter*.exe", "Flash大厅*.exe"]
+paths = []
+registry_keys = [
+    'HKCU\Software\FlashCenter*',
+    'HKCU\Software\FlashHelper*',
+    'HKCU\Software\重橙*',
+    'HKLM\SOFTWARE\FlashCenter*',
+    'HKLM\SOFTWARE\WOW6432Node\FlashCenter*',
+    'HKLM\SOFTWARE\FlashHelper*',
+    'HKLM\SOFTWARE\WOW6432Node\FlashHelper*',
+]
+
 
 # ---------------------------------------------------------------------------
 # 迅读 PDF 大师 / 迅读 PDF 转换器
@@ -643,16 +963,32 @@ display_name = ["*迅读*"]
 publisher = ["*天津迅读*"]
 install_location = ['*\MasterPDF*']
 
+# 防复活补充：XunDuUpdateService/MasterPDFService 等按 XunDu/MasterPDF/pdfServer 匹配的服务、
+# 任务与进程（公开排障资料）；补充 MasterPDF 数据目录与注册表键。
 [rules.cleanup]
-startup = ["*迅读*", "*MasterPDF*"]
-tasks = ["*迅读*", "*MasterPDF*"]
-services = ["*pdfServer.exe*", "*MasterPDF*", "*迅读*"]
-processes = ["pdfServer.exe", "MasterPDF*.exe"]
+startup = ["*迅读*", "*MasterPDF*", "*pdfServer*", "*XunDu*"]
+tasks = ["*迅读*", "*MasterPDF*", "*pdfServer*", "*XunDu*"]
+services = ["*pdfServer*", "*MasterPDF*", "*迅读*", "*XunDu*"]
+processes = ["pdfServer.exe", "MasterPDF*.exe", "pdfspeedup.exe", "XunDu*.exe"]
 paths = [
     '%ProgramFiles(x86)%\MasterPDF*',
     '%ProgramFiles%\MasterPDF*',
     '%ProgramData%\MasterPDF*',
+    '%APPDATA%\MasterPDF*',
+    '%LOCALAPPDATA%\MasterPDF*',
+    '%TEMP%\MasterPDF*',
+    '%TEMP%\XunDu*',
 ]
+registry_keys = [
+    'HKCU\Software\MasterPDF*',
+    'HKCU\Software\XunDu*',
+    'HKCU\Software\迅读*',
+    'HKLM\SOFTWARE\MasterPDF*',
+    'HKLM\SOFTWARE\WOW6432Node\MasterPDF*',
+    'HKLM\SOFTWARE\XunDu*',
+    'HKLM\SOFTWARE\WOW6432Node\XunDu*',
+]
+
 
 # ---------------------------------------------------------------------------
 # 小黑记事本 / 小鱼便签
@@ -673,17 +1009,54 @@ caution = "如你仍在使用该记事本/便签，请用 --exclude heinote-xiao
 display_name = ["*小黑记事本*", "*HeiNote*", "*小鱼便签*", "*小鱼桌面便签*"]
 publisher = ["*上海展盟*"]
 
+# 防复活补充：HEINOTEUPDATE 服务（Dr.Web / Trend Micro 报告：svchost -k HEINOTEUPDATE）、
+# hnote.exe、任务/启动项与厂商注册表键；xiaoyu 路径保持精确目录名，避免误删 xiaoyu-mini-agent 等正常目录。
 [rules.cleanup]
-startup = ["*小黑记事本*", "*HeiNote*", "*小鱼便签*", "*小鱼桌面便签*"]
-tasks = ["*小黑记事本*", "*HeiNote*", "*小鱼便签*", "*小鱼桌面便签*"]
-processes = ["HeiNote.exe", "xiaoyu.exe"]
+startup = [
+    "*小黑记事本*",
+    "*HeiNote*",
+    "*Heinote*",
+    "*小鱼便签*",
+    "*小鱼桌面便签*",
+    "HEINOTEUPDATE",
+    "*hnote*",
+]
+tasks = [
+    "*小黑记事本*",
+    "*HeiNote*",
+    "*Heinote*",
+    "*小鱼便签*",
+    "*小鱼桌面便签*",
+    "HEINOTEUPDATE",
+    "*hnote*",
+]
+services = ["HEINOTEUPDATE", "HEINOTEUPDATE*", "*HeiNote*", "*Heinote*"]
+processes = [
+    "HeiNote.exe",
+    "HeiNote*.exe",
+    "hnote.exe",
+    "xiaoyu.exe",
+    "xiaoyu*.exe",
+]
 paths = [
     '%APPDATA%\Heinote*',
     '%APPDATA%\xiaoyu',
     '%LOCALAPPDATA%\Heinote*',
     '%ProgramFiles(x86)%\Heinote*',
     '%ProgramFiles%\Heinote*',
+    '%ProgramData%\Heinote*',
+    '%TEMP%\Heinote*',
 ]
+registry_keys = [
+    'HKCU\Software\Heinote*',
+    'HKCU\Software\HeiNote*',
+    'HKCU\Software\xiaoyu*',
+    'HKCU\Software\小黑记事本*',
+    'HKCU\Software\小鱼便签*',
+    'HKLM\SOFTWARE\Heinote*',
+    'HKLM\SOFTWARE\WOW6432Node\Heinote*',
+]
+
 
 # ---------------------------------------------------------------------------
 # 驱动总裁（DrvCeo）
@@ -704,15 +1077,30 @@ display_name = ["*驱动总裁*", "*DrvCeo*"]
 publisher = ["*SysCeo*"]
 install_location = ['*\SysCeo\DrvCeo*']
 
+# 防复活补充：DrvCeo 与随附 DcProtect 驱动服务（LOLDrivers 记录）、SysCeo 目录/注册表与服务。
 [rules.cleanup]
-startup = ["*驱动总裁*", "*DrvCeo*"]
-tasks = ["*驱动总裁*", "*DrvCeo*"]
-processes = ["DrvCeo.exe"]
+startup = ["*驱动总裁*", "*DrvCeo*", "*SysCeo*", "*DcProtect*"]
+tasks = ["*驱动总裁*", "*DrvCeo*", "*SysCeo*", "*DcProtect*"]
+services = ["DrvCeo*", "DcProtect*", "*SysCeo*"]
+processes = ["DrvCeo.exe", "DrvCeo*.exe", "dcprotect*.exe"]
 paths = [
     '%ProgramFiles(x86)%\SysCeo\DrvCeo*',
     '%ProgramFiles%\SysCeo\DrvCeo*',
     '%ProgramData%\SysCeo*',
+    '%APPDATA%\SysCeo\DrvCeo*',
+    '%LOCALAPPDATA%\SysCeo\DrvCeo*',
+    '%TEMP%\DrvCeo*',
+    '%TEMP%\SysCeo*',
 ]
+registry_keys = [
+    'HKCU\Software\SysCeo*',
+    'HKLM\SOFTWARE\SysCeo*',
+    'HKLM\SOFTWARE\WOW6432Node\SysCeo*',
+    'HKCU\Software\DrvCeo*',
+    'HKLM\SOFTWARE\DrvCeo*',
+    'HKLM\SOFTWARE\WOW6432Node\DrvCeo*',
+]
+
 
 # ---------------------------------------------------------------------------
 # WiFi 万能钥匙
@@ -734,14 +1122,27 @@ display_name = ["*WiFi万能钥匙*", "*WiFiMasterKey*"]
 publisher = ["*连尚*"]
 install_location = ['*\WiFiMasterKey*']
 
+# 防复活补充：WiFiMasterKey 服务/任务/启动项/进程、数据目录与注册表键。
 [rules.cleanup]
 startup = ["*WiFi万能钥匙*", "*WiFiMasterKey*"]
 tasks = ["*WiFi万能钥匙*", "*WiFiMasterKey*"]
+services = ["WiFiMasterKey*", "*WiFiMasterKey*"]
 processes = ["WiFiMasterKey*.exe"]
 paths = [
     '%ProgramFiles(x86)%\WiFiMasterKey*',
     '%ProgramFiles%\WiFiMasterKey*',
+    '%APPDATA%\WiFiMasterKey*',
+    '%LOCALAPPDATA%\WiFiMasterKey*',
+    '%ProgramData%\WiFiMasterKey*',
+    '%TEMP%\WiFiMasterKey*',
 ]
+registry_keys = [
+    'HKCU\Software\WiFiMasterKey*',
+    'HKCU\Software\WiFi万能钥匙*',
+    'HKLM\SOFTWARE\WiFiMasterKey*',
+    'HKLM\SOFTWARE\WOW6432Node\WiFiMasterKey*',
+]
+
 
 # ---------------------------------------------------------------------------
 # 搜狗输入法 / 搜狗浏览器 / 搜狗壁纸
@@ -763,6 +1164,8 @@ caution = "搜狗输入法被清理后系统可能失去中文输入，请先安
 display_name = ["*搜狗输入法*", "*搜狗浏览器*", "*搜狗壁纸*"]
 install_location = ['*\SogouInput*', '*\SogouExplorer*', '*\SogouWallpaper*']
 
+# 防复活补充：Sogou Input Method Service、SogouCloud/SGTool/SogouExplorer 等进程/服务与
+# SogouInput/SogouExplorer/SogouWallpaper 专属目录、注册表键；仍保留“先装替代输入法”提示。
 [rules.cleanup]
 startup = [
     "*搜狗输入法*",
@@ -771,6 +1174,8 @@ startup = [
     "*SogouInput*",
     "*SogouExplorer*",
     "*SogouWallpaper*",
+    "*SogouCloud*",
+    "*SGTool*",
 ]
 tasks = [
     "*搜狗输入法*",
@@ -779,12 +1184,24 @@ tasks = [
     "*SogouInput*",
     "*SogouExplorer*",
     "*SogouWallpaper*",
+    "*SogouCloud*",
+    "*SGTool*",
+]
+services = [
+    "SogouInput*",
+    "SogouCloud*",
+    "SogouExplorer*",
+    "SogouWallpaper*",
+    "SGTool*",
+    "Sogou Input*",
 ]
 processes = [
     "SGTool.exe",
     "SogouCloud.exe",
     "SogouExplorer.exe",
     "SogouWallpaper*.exe",
+    "SogouInput*.exe",
+    "SogouPy*.exe",
 ]
 paths = [
     '%ProgramFiles(x86)%\SogouInput*',
@@ -793,7 +1210,29 @@ paths = [
     '%ProgramFiles%\SogouExplorer*',
     '%ProgramFiles(x86)%\SogouWallpaper*',
     '%ProgramFiles%\SogouWallpaper*',
+    '%APPDATA%\SogouInput*',
+    '%LOCALAPPDATA%\SogouInput*',
+    '%ProgramData%\SogouInput*',
+    '%APPDATA%\SogouExplorer*',
+    '%LOCALAPPDATA%\SogouExplorer*',
+    '%ProgramData%\SogouExplorer*',
+    '%APPDATA%\SogouWallpaper*',
+    '%LOCALAPPDATA%\SogouWallpaper*',
+    '%ProgramData%\SogouWallpaper*',
+    '%TEMP%\Sogou*',
 ]
+registry_keys = [
+    'HKCU\Software\SogouInput*',
+    'HKCU\Software\SogouExplorer*',
+    'HKCU\Software\SogouWallpaper*',
+    'HKLM\SOFTWARE\SogouInput*',
+    'HKLM\SOFTWARE\WOW6432Node\SogouInput*',
+    'HKLM\SOFTWARE\SogouExplorer*',
+    'HKLM\SOFTWARE\WOW6432Node\SogouExplorer*',
+    'HKLM\SOFTWARE\SogouWallpaper*',
+    'HKLM\SOFTWARE\WOW6432Node\SogouWallpaper*',
+]
+
 
 # ---------------------------------------------------------------------------
 # 腾讯电脑管家 / 腾讯软件管理（安全防护软件，谨慎清理）
@@ -814,21 +1253,27 @@ caution = "清理会移除腾讯电脑管家的安全防护，请先确认 Micro
 display_name = ["*腾讯电脑管家*", "*腾讯软件管理*"]
 install_location = ['*\Tencent\QQPCMgr*']
 
+# 防复活补充：QQPCMgr/QQPC 服务、更新任务、进程、专属目录与注册表键；
+# 仅按 QQPCMgr/腾讯电脑管家/腾讯软件管理匹配，不使用 *腾讯* 跨产品通配。
 [rules.cleanup]
-startup = ["*腾讯电脑管家*", "*腾讯软件管理*", "*QQPCMgr*"]
-tasks = ["*腾讯电脑管家*", "*腾讯软件管理*"]
+startup = ["*腾讯电脑管家*", "*腾讯软件管理*", "*QQPCMgr*", "*QQPC*"]
+tasks = ["*腾讯电脑管家*", "*腾讯软件管理*", "*QQPCMgr*", "*QQPC*"]
 services = ["QQPCMgr*", "QQPC*"]
-processes = [
-    "QQPCMgr.exe",
-    "QQPCMgrSvc.exe",
-    "QQPCTray.exe",
-    "QQPCRTP.exe",
-]
+processes = ["QQPCMgr*.exe", "QQPC*.exe"]
 paths = [
     '%ProgramFiles(x86)%\Tencent\QQPCMgr*',
     '%ProgramFiles%\Tencent\QQPCMgr*',
     '%ProgramData%\Tencent\QQPCMgr*',
+    '%APPDATA%\Tencent\QQPCMgr*',
+    '%LOCALAPPDATA%\Tencent\QQPCMgr*',
+    '%TEMP%\QQPCMgr*',
 ]
+registry_keys = [
+    'HKCU\Software\Tencent\QQPCMgr*',
+    'HKLM\SOFTWARE\Tencent\QQPCMgr*',
+    'HKLM\SOFTWARE\WOW6432Node\Tencent\QQPCMgr*',
+]
+
 
 # ---------------------------------------------------------------------------
 # QQ 浏览器
@@ -849,14 +1294,26 @@ caution = "如仍在使用 QQ 浏览器，请用 --exclude qq-browser 跳过；�
 display_name = ["*QQ浏览器*"]
 install_location = ['*\Tencent\QQBrowser*']
 
+# 防复活补充：QQBrowser 服务/任务/启动项/进程、Tencent\QQBrowser 数据目录与注册表键。
 [rules.cleanup]
-startup = ["*QQ浏览器*", "*QQBrowser*"]
-tasks = ["*QQ浏览器*", "*QQBrowser*"]
-processes = ["QQBrowser.exe"]
+startup = ["*QQ浏览器*", "*QQBrowser*", '*Tencent\QQBrowser*']
+tasks = ["*QQ浏览器*", "*QQBrowser*", '*Tencent\QQBrowser*']
+services = ["QQBrowser*", "*QQBrowser*"]
+processes = ["QQBrowser*.exe"]
 paths = [
     '%ProgramFiles(x86)%\Tencent\QQBrowser*',
     '%ProgramFiles%\Tencent\QQBrowser*',
+    '%APPDATA%\Tencent\QQBrowser*',
+    '%LOCALAPPDATA%\Tencent\QQBrowser*',
+    '%ProgramData%\Tencent\QQBrowser*',
+    '%TEMP%\QQBrowser*',
 ]
+registry_keys = [
+    'HKCU\Software\Tencent\QQBrowser*',
+    'HKLM\SOFTWARE\Tencent\QQBrowser*',
+    'HKLM\SOFTWARE\WOW6432Node\Tencent\QQBrowser*',
+]
+
 
 # ---------------------------------------------------------------------------
 # 百度卫士 / 百度杀毒 / 百度浏览器（安全防护软件，谨慎清理）
@@ -881,10 +1338,33 @@ install_location = [
     '*\baidu\BaiduBrowser*',
 ]
 
+# 防复活补充：BaiduSdSvc/BaiduAnSvc 等服务与进程、更新任务、厂商目录与注册表键；
+# 仅匹配百度卫士/杀毒/浏览器目录与产品名，不使用 *百度* 跨产品通配。
 [rules.cleanup]
-startup = ["*百度卫士*", "*百度杀毒*", "*百度浏览器*"]
-tasks = ["*百度卫士*", "*百度杀毒*", "*百度浏览器*"]
-processes = ["BaiduSd*.exe", "BaiduAn*.exe", "BaiduBrowser*.exe"]
+startup = [
+    "*百度卫士*",
+    "*百度杀毒*",
+    "*百度浏览器*",
+    "*BaiduSd*",
+    "*BaiduAn*",
+    "*BaiduBrowser*",
+]
+tasks = [
+    "*百度卫士*",
+    "*百度杀毒*",
+    "*百度浏览器*",
+    "*BaiduSd*",
+    "*BaiduAn*",
+    "*BaiduBrowser*",
+]
+services = ["BaiduSd*", "BaiduAn*", "BaiduBrowser*"]
+processes = [
+    "BaiduSd*.exe",
+    "BaiduAn*.exe",
+    "BaiduBrowser*.exe",
+    "BaiduSdSvc.exe",
+    "BaiduAnSvc.exe",
+]
 paths = [
     '%ProgramFiles%\baidu\BaiduSd*',
     '%ProgramFiles(x86)%\baidu\BaiduSd*',
@@ -892,7 +1372,31 @@ paths = [
     '%ProgramFiles(x86)%\baidu\BaiduAn*',
     '%ProgramFiles%\baidu\BaiduBrowser*',
     '%ProgramFiles(x86)%\baidu\BaiduBrowser*',
+    '%ProgramData%\baidu\BaiduSd*',
+    '%ProgramData%\baidu\BaiduAn*',
+    '%ProgramData%\baidu\BaiduBrowser*',
+    '%APPDATA%\baidu\BaiduSd*',
+    '%APPDATA%\baidu\BaiduAn*',
+    '%APPDATA%\baidu\BaiduBrowser*',
+    '%LOCALAPPDATA%\baidu\BaiduSd*',
+    '%LOCALAPPDATA%\baidu\BaiduAn*',
+    '%LOCALAPPDATA%\baidu\BaiduBrowser*',
+    '%TEMP%\BaiduSd*',
+    '%TEMP%\BaiduAn*',
+    '%TEMP%\BaiduBrowser*',
 ]
+registry_keys = [
+    'HKCU\Software\Baidu\BaiduSd*',
+    'HKCU\Software\Baidu\BaiduAn*',
+    'HKCU\Software\Baidu\BaiduBrowser*',
+    'HKLM\SOFTWARE\Baidu\BaiduSd*',
+    'HKLM\SOFTWARE\Baidu\BaiduAn*',
+    'HKLM\SOFTWARE\Baidu\BaiduBrowser*',
+    'HKLM\SOFTWARE\WOW6432Node\Baidu\BaiduSd*',
+    'HKLM\SOFTWARE\WOW6432Node\Baidu\BaiduAn*',
+    'HKLM\SOFTWARE\WOW6432Node\Baidu\BaiduBrowser*',
+]
+
 
 # ---------------------------------------------------------------------------
 # 迅雷 / 迅雷影音 / 迅雷看看（主流下载工具，谨慎清理）
@@ -916,16 +1420,38 @@ install_location = [
     '*\Thunder Network\Xmp*',
 ]
 
+# 防复活补充：XLServicePlatform 服务/进程、Thunder 服务/任务/启动项、数据与安装缓存目录。
 [rules.cleanup]
-startup = ["*迅雷*", "*Thunder Network*"]
-tasks = ["*迅雷*", "*Thunder Network*"]
-processes = ["Thunder.exe", "ThunderPlatform.exe"]
+startup = ["*迅雷*", "*Thunder Network*", "*Xunlei*"]
+tasks = ["*迅雷*", "*Thunder Network*", "*Xunlei*"]
+services = ["XLServicePlatform*", "Xunlei*", "ThunderPlatform*", "*迅雷*"]
+processes = [
+    "Thunder.exe",
+    "ThunderPlatform.exe",
+    "ThunderUpdate.exe",
+    "Xunlei*.exe",
+    "XLServicePlatform.exe",
+]
 paths = [
     '%ProgramFiles(x86)%\Thunder Network\Thunder*',
     '%ProgramFiles%\Thunder Network\Thunder*',
     '%ProgramFiles(x86)%\Thunder Network\Xmp*',
     '%ProgramFiles%\Thunder Network\Xmp*',
+    '%APPDATA%\Thunder Network*',
+    '%LOCALAPPDATA%\Thunder Network*',
+    '%ProgramData%\Thunder Network*',
+    '%TEMP%\ThunderNetwork*',
+    '%TEMP%\Xunlei*',
 ]
+registry_keys = [
+    'HKCU\Software\Thunder Network*',
+    'HKCU\Software\Xunlei*',
+    'HKLM\SOFTWARE\Thunder Network*',
+    'HKLM\SOFTWARE\WOW6432Node\Thunder Network*',
+    'HKLM\SOFTWARE\Xunlei*',
+    'HKLM\SOFTWARE\WOW6432Node\Xunlei*',
+]
+
 
 # ---------------------------------------------------------------------------
 # 瑞星杀毒（安全防护软件，谨慎清理）
@@ -946,12 +1472,26 @@ caution = "清理会移除瑞星的防护，请先确认 Microsoft Defender 或�
 display_name = ["*瑞星*"]
 publisher = ["*瑞星*"]
 
+# 防复活补充：Rising/RavMon/RavTask 服务、任务、进程、数据目录与注册表键。
 [rules.cleanup]
-startup = ["*瑞星*"]
-tasks = ["*瑞星*"]
-processes = ["RavMon.exe", "RavMonD.exe", "RavTask.exe"]
+startup = ["*瑞星*", "*Rising*", "*RavMon*", "*RavTask*"]
+tasks = ["*瑞星*", "*Rising*", "*RavMon*", "*RavTask*"]
+services = ["Rising*", "RavMon*", "RavTask*", "*瑞星*"]
+processes = [
+    "RavMon.exe",
+    "RavMonD.exe",
+    "RavTask.exe",
+    "RavMon*.exe",
+    "RavTask*.exe",
+    "Rising*.exe",
+]
 paths = [
     '%ProgramFiles(x86)%\Rising*',
     '%ProgramFiles%\Rising*',
     '%ProgramData%\Rising*',
+    '%APPDATA%\Rising*',
+    '%LOCALAPPDATA%\Rising*',
+    '%TEMP%\Rising*',
 ]
+registry_keys = ['HKCU\Software\Rising*', 'HKLM\SOFTWARE\Rising*', 'HKLM\SOFTWARE\WOW6432Node\Rising*']
+

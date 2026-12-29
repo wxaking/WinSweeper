@@ -317,6 +317,7 @@ pub fn run_scan(opts: &ScanOptions) -> anyhow::Result<ScanReport> {
             rule_count: rules.len(),
             matched_rules: matched_rule_count(&findings),
             findings,
+            pending_reboot: platform.pending_reboot,
             warnings: platform.warnings,
         };
 

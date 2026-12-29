@@ -11,7 +11,10 @@ use windows_sys::Win32::Foundation::{CloseHandle, GetLastError, INVALID_HANDLE_V
 use windows_sys::Win32::System::Diagnostics::ToolHelp::{
     CreateToolhelp32Snapshot, Process32FirstW, Process32NextW, PROCESSENTRY32W, TH32CS_SNAPPROCESS,
 };
-use windows_sys::Win32::System::Threading::{OpenProcess, TerminateProcess, PROCESS_TERMINATE};
+use windows_sys::Win32::System::Threading::{
+    OpenProcess, TerminateProcess, WaitForSingleObject, PROCESS_QUERY_LIMITED_INFORMATION,
+    PROCESS_SYNCHRONIZE, PROCESS_TERMINATE,
+};
 use windows_sys::Win32::UI::Shell::{IsUserAnAdmin, ShellExecuteW};
 use windows_sys::Win32::UI::WindowsAndMessaging::SW_SHOWNORMAL;
 
@@ -82,6 +85,134 @@ pub fn kill_process(pid: u32) -> Result<(), String> {
             Ok(())
         }
     }
+}
+
+struct ProcNode {
+    pid: u32,
+    ppid: u32,
+    image: String,
+}
+
+fn process_table() -> Vec<ProcNode> {
+    let mut items = Vec::new();
+    unsafe {
+        let snap = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
+        if snap == INVALID_HANDLE_VALUE {
+            return items;
+        }
+        let mut entry: PROCESSENTRY32W = std::mem::zeroed();
+        entry.dwSize = std::mem::size_of::<PROCESSENTRY32W>() as u32;
+        if Process32FirstW(snap, &mut entry) != 0 {
+            loop {
+                let end = entry
+                    .szExeFile
+                    .iter()
+                    .position(|&c| c == 0)
+                    .unwrap_or(entry.szExeFile.len());
+                let image = String::from_utf16_lossy(&entry.szExeFile[..end]);
+                if !image.is_empty() && entry.th32ProcessID != 0 {
+                    items.push(ProcNode {
+                        pid: entry.th32ProcessID,
+                        ppid: entry.th32ParentProcessID,
+                        image,
+                    });
+                }
+                if Process32NextW(snap, &mut entry) == 0 {
+                    break;
+                }
+            }
+        }
+        CloseHandle(snap);
+    }
+    items
+}
+
+fn process_alive(pid: u32) -> bool {
+    unsafe {
+        let handle = OpenProcess(
+            PROCESS_QUERY_LIMITED_INFORMATION | PROCESS_SYNCHRONIZE,
+            0,
+            pid,
+        );
+        if handle.is_null() {
+            return false;
+        }
+        let wait = WaitForSingleObject(handle, 0);
+        CloseHandle(handle);
+        // WAIT_TIMEOUT (258) 表示仍在运行；WAIT_OBJECT_0 (0) 表示已退出。
+        wait != 0
+    }
+}
+
+/// 结束整棵进程树（先子进程后父进程），跳过系统关键白名单进程。
+/// 返回 (成功结束的进程数, 因白名单跳过的进程数)。必要时用 taskkill 兜底根进程。
+pub fn kill_process_tree(
+    root_pid: u32,
+    protected: &dyn Fn(&str) -> bool,
+) -> Result<(usize, usize), String> {
+    let table = process_table();
+    let own_pid = std::process::id();
+    // 收集 root 的所有后代及 root 自己，附带深度（深度大的是子进程，先杀）。
+    let mut found: Vec<(u32, String, usize)> = Vec::new();
+    let mut frontier: Vec<(u32, usize)> = vec![(root_pid, 0)];
+    let mut seen: std::collections::HashSet<u32> = std::collections::HashSet::new();
+    seen.insert(root_pid);
+    while let Some((pid, depth)) = frontier.pop() {
+        if let Some(node) = table.iter().find(|n| n.pid == pid) {
+            found.push((pid, node.image.clone(), depth));
+        } else if pid == root_pid {
+            // root 可能刚退出，仍然尝试结束一次（无 image 可查白名单）
+            found.push((pid, String::new(), depth));
+        }
+        if depth >= 32 {
+            continue;
+        }
+        for node in &table {
+            if node.ppid == pid && seen.insert(node.pid) {
+                frontier.push((node.pid, depth + 1));
+            }
+        }
+    }
+    found.sort_by(|a, b| b.2.cmp(&a.2).then(a.0.cmp(&b.0)));
+
+    let mut killed = 0usize;
+    let mut skipped = 0usize;
+    let mut root_skipped = false;
+    for (pid, image, _) in &found {
+        if *pid == own_pid {
+            skipped += 1;
+            if *pid == root_pid {
+                root_skipped = true;
+            }
+            continue;
+        }
+        if !image.is_empty() && protected(image) {
+            skipped += 1;
+            if *pid == root_pid {
+                root_skipped = true;
+            }
+            continue;
+        }
+        if !process_alive(*pid) {
+            continue;
+        }
+        if kill_process(*pid).is_ok() {
+            killed += 1;
+        }
+    }
+    // 等待子进程退出；若根进程仍存活，用 taskkill 单 PID 兜底（不用 /T，避免波及白名单子进程）。
+    std::thread::sleep(Duration::from_millis(150));
+    if process_alive(root_pid) && !root_skipped {
+        let pid_str = root_pid.to_string();
+        let _ = run_helper("taskkill.exe", &["/PID", &pid_str, "/F"]);
+        std::thread::sleep(Duration::from_millis(200));
+    }
+    if process_alive(root_pid) {
+        return Err(format!(
+            "进程树中的根进程 PID {root_pid} 未能结束（可能受保护或无权限）"
+        ));
+    }
+    Ok((killed, skipped))
 }
 
 // ---------------------------------------------------------------------------

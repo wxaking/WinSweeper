@@ -246,14 +246,16 @@ impl FindingKind {
         }
     }
 
-    /// 清理时的推荐顺序：先结束进程，再卸载程序，再清任务/服务/启动项，最后删残留。
+    /// 清理顺序（防复活优先）：
+    /// 结束进程树 → 停止并删除服务 → 删除计划任务 → 删除启动项
+    /// → 运行官方卸载器 → 删除残留注册表键/卸载信息项 → 删除残留目录与文件。
     pub fn cleanup_order(self) -> u8 {
         match self {
             FindingKind::Process => 0,
-            FindingKind::InstalledApp => 1,
+            FindingKind::Service => 1,
             FindingKind::Task => 2,
-            FindingKind::Service => 3,
-            FindingKind::Startup => 4,
+            FindingKind::Startup => 3,
+            FindingKind::InstalledApp => 4,
             FindingKind::RegistryKey => 5,
             FindingKind::Path => 6,
         }
@@ -324,6 +326,9 @@ pub struct ScanReport {
     pub rule_count: usize,
     pub matched_rules: usize,
     pub findings: Vec<Finding>,
+    /// 之前清理失败、已登记为重启后删除或下次扫描补删的路径。
+    #[serde(default)]
+    pub pending_reboot: Vec<PendingEntry>,
     pub warnings: Vec<String>,
 }
 
@@ -388,6 +393,43 @@ pub struct RestorePointResult {
     pub message: String,
 }
 
+/// 重启后删除 / 下次扫描补删的登记项。
+/// Windows 上文件会同时写入 PendingFileRenameOperations，并持久化到
+/// `%ProgramData%\WinSweeper\pending-cleanup.json` 供下次扫描补删。
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
+pub struct PendingEntry {
+    /// 待删除的完整 Windows 路径
+    pub path: String,
+    /// 触发清理的规则 ID（用于下次扫描恢复展示）
+    pub rule_id: String,
+    /// 登记时间（UTC 字符串）
+    pub recorded_at: String,
+    /// 登记原因（例如被占用、删除失败）
+    pub reason: String,
+    /// 是否已写入 PendingFileRenameOperations（仅文件可登记；目录走下次扫描补删）
+    #[serde(default)]
+    pub reboot_delete_registered: bool,
+}
+
+/// 只读校验报告：`clean --verify` 或 `clean --apply` 结束后的自动复扫。
+#[derive(Serialize, Deserialize, Clone, Debug)]
+pub struct VerifyReport {
+    pub tool: String,
+    pub version: String,
+    pub generated_at: String,
+    pub platform: String,
+    pub elevated: bool,
+    pub rules_source: String,
+    pub rule_count: usize,
+    pub remaining_findings: Vec<Finding>,
+    pub remaining_count: usize,
+    pub pending_reboot: Vec<PendingEntry>,
+    /// 无残留且无待重启/补删项时为 true
+    pub clean: bool,
+    pub warnings: Vec<String>,
+    pub report_path: Option<String>,
+}
+
 #[derive(Serialize, Deserialize, Clone, Debug)]
 pub struct CleanReport {
     pub tool: String,
@@ -400,6 +442,12 @@ pub struct CleanReport {
     pub backup_dir: Option<String>,
     pub actions: Vec<ActionResult>,
     pub summary: Summary,
+    /// 本次执行中登记的重启后删除 / 下次扫描补删项
+    #[serde(default)]
+    pub pending_reboot: Vec<PendingEntry>,
+    /// `--apply` 结束后的自动复扫结果；演练模式为 None
+    #[serde(default)]
+    pub post_clean_rescan: Option<VerifyReport>,
     pub warnings: Vec<String>,
     pub report_path: Option<String>,
 }

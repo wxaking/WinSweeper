@@ -2,7 +2,9 @@
 
 use std::collections::HashMap;
 
-use winsweeper::model::{InstalledApp, ProcessItem, Rule, ServiceItem, Snapshot};
+use winsweeper::model::{
+    InstalledApp, ProcessItem, Rule, ServiceItem, Snapshot, StartupItem, StartupLocation, TaskItem,
+};
 use winsweeper::rules::load_ruleset;
 use winsweeper::scan::{match_snapshot, rule_matches_app};
 
@@ -629,4 +631,411 @@ fn embedded_rules_are_safe_by_construction() {
         !flash.cleanup.services.is_empty() && !flash.cleanup.processes.is_empty(),
         "flash-center 应通过服务/进程/启动项/计划任务处理"
     );
+}
+
+#[test]
+fn every_rule_fills_all_persistence_fields() {
+    let set = load_ruleset(None).unwrap().0;
+    for rule in &set.rules {
+        let c = &rule.cleanup;
+        assert!(
+            !c.startup.is_empty(),
+            "{} 缺少 startup 启动项清理模式",
+            rule.id
+        );
+        assert!(
+            !c.tasks.is_empty(),
+            "{} 缺少 tasks 计划任务清理模式",
+            rule.id
+        );
+        assert!(
+            !c.services.is_empty(),
+            "{} 缺少 services 服务清理模式",
+            rule.id
+        );
+        assert!(
+            !c.processes.is_empty(),
+            "{} 缺少 processes 进程清理模式",
+            rule.id
+        );
+        assert!(
+            !c.registry_keys.is_empty(),
+            "{} 缺少 registry_keys 注册表清理模式",
+            rule.id
+        );
+        if rule.id == "flash-center" {
+            assert!(
+                c.paths.is_empty(),
+                "flash-center 不得通过 cleanup.paths 触碰受保护系统目录"
+            );
+        } else {
+            assert!(
+                !c.paths.is_empty(),
+                "{} 缺少 paths 残留路径清理模式",
+                rule.id
+            );
+            assert!(
+                c.paths
+                    .iter()
+                    .any(|p| p.to_ascii_uppercase().starts_with("%TEMP%\\")),
+                "{} 应清理 %TEMP% 下的厂商专属安装包/下载缓存",
+                rule.id
+            );
+        }
+    }
+}
+
+#[test]
+fn persistence_entries_map_to_expected_rules_without_stealing() {
+    let rules = load_ruleset(None).unwrap().0.rules;
+    let startup = |name: &str, command: &str| StartupItem {
+        location: StartupLocation::Registry,
+        key_path: r"HKCU\Software\Microsoft\Windows\CurrentVersion\Run".into(),
+        value_name: name.into(),
+        name: name.into(),
+        command: command.into(),
+        file_path: None,
+    };
+    let task = |name: &str, command: &str| TaskItem {
+        name: name.into(),
+        command: command.into(),
+    };
+    let service = |name: &str, display: &str, image: &str| ServiceItem {
+        name: name.into(),
+        display_name: display.into(),
+        image_path: image.into(),
+    };
+    let proc = |pid: u32, image: &str| ProcessItem {
+        pid,
+        image: image.into(),
+    };
+
+    let snapshot = Snapshot {
+        startups: vec![
+            startup("HaoZip", r"C:\Program Files\2345Soft\HaoZip\HaoZip.exe"),
+            startup(
+                "BirdWallpaper",
+                r"C:\Program Files (x86)\BirdWallpaper\birdwallpaper.exe",
+            ),
+            startup("360Tray", r"C:\Program Files (x86)\360\360Safe\360Tray.exe"),
+            startup("kdesk", r"C:\Program Files (x86)\cmcm\kdesk\kdesk.exe"),
+            startup(
+                "TabXExplorer",
+                r"C:\Users\alice\AppData\Roaming\TabXExplorer\TabXExplorer.exe",
+            ),
+            startup(
+                "LudashiService",
+                r"C:\Program Files (x86)\Ludashi\Service\LudashiService.exe",
+            ),
+            startup(
+                "FlashHelper",
+                r"C:\Windows\SysWOW64\Macromed\Flash\FlashHelper.exe",
+            ),
+            startup(
+                "HEINOTEUPDATE",
+                r"C:\Windows\System32\svchost.exe -k HEINOTEUPDATE",
+            ),
+            startup(
+                "QQPCMgr",
+                r"C:\Program Files (x86)\Tencent\QQPCMgr\QQPCTray.exe",
+            ),
+            startup(
+                "WPS Office",
+                r"C:\Program Files\Kingsoft\WPS Office\wps.exe",
+            ),
+        ],
+        tasks: vec![
+            task(
+                r"\2345\Updater",
+                r#""C:\Program Files (x86)\2345\up.exe" /silent"#,
+            ),
+            task(
+                r"\HaoZipUpdate",
+                r#""C:\Program Files\2345Soft\HaoZip\updater.exe" /silent"#,
+            ),
+            task(
+                r"\小鸟壁纸智能安装",
+                r#""C:\Program Files (x86)\BirdWallpaper\install.exe" /silent"#,
+            ),
+            task(
+                r"\360safe\360SafeLiveUpdate",
+                r#""C:\Program Files (x86)\360\360Safe\LiveUpdate360.exe" /quiet"#,
+            ),
+            task(
+                r"\360safe\360SafeUpdateTask",
+                r#""C:\Program Files (x86)\360\360Safe\360Update.exe" /silent"#,
+            ),
+            task(
+                r"\Ludashi\TabXExplorerSmartInstall",
+                r#""C:\Users\alice\AppData\Roaming\TabXExplorer\TabXExplorer.exe" /silent"#,
+            ),
+            task(
+                r"\Ludashi\Updater",
+                r#""C:\Program Files (x86)\Ludashi\LudashiUpdate.exe" /silent"#,
+            ),
+            task(
+                r"\XunDu\AutoCheckUpdate",
+                r#""C:\Program Files (x86)\MasterPDF\pdfServer.exe" /update"#,
+            ),
+            task(
+                r"\Pudding\PDServiceTask",
+                r#""C:\Program Files\PuddingDesktop\PDService.exe" /silent"#,
+            ),
+            task(
+                r"\QQPCMgrUpdate",
+                r#""C:\Program Files (x86)\Tencent\QQPCMgr\QQPCMgrUpdate.exe" /silent"#,
+            ),
+            task(
+                r"\Microsoft\Windows\Update",
+                r"C:\Windows\System32\svchost.exe",
+            ),
+        ],
+        services: vec![
+            service(
+                "360Update",
+                "360 Update Service",
+                r"C:\Program Files (x86)\360\360Safe\360Update.exe",
+            ),
+            service(
+                "BirdWallpaperService",
+                "小鸟壁纸服务",
+                r"C:\Program Files (x86)\BirdWallpaper\BirdWallpaperService.exe",
+            ),
+            service(
+                "LDSGameMasterService",
+                "LDSGameMaster Service",
+                r"C:\Program Files\LDSGameMaster\LDSGameMasterService.exe",
+            ),
+            service(
+                "LudashiService",
+                "Ludashi Service",
+                r"C:\Program Files (x86)\Ludashi\Service\LudashiService.exe",
+            ),
+            service(
+                "PDService",
+                "布丁压缩服务",
+                r"C:\Program Files\PuddingDesktop\PDService.exe",
+            ),
+            service(
+                "FlashHelperService",
+                "Flash Helper Service",
+                r"C:\Windows\SysWOW64\Macromed\Flash\FlashHelperService.exe",
+            ),
+            service(
+                "XunDuUpdateService",
+                "XunDu Update Service",
+                r"C:\Program Files (x86)\MasterPDF\pdfServer.exe",
+            ),
+            service(
+                "HEINOTEUPDATE",
+                "Heinote Update",
+                r"C:\Windows\System32\svchost.exe -k HEINOTEUPDATE",
+            ),
+            service(
+                "QQBrowserUpdate",
+                "QQBrowser Update",
+                r"C:\Program Files (x86)\Tencent\QQBrowser\QQBrowserUpdate.exe",
+            ),
+            service(
+                "BaiduSdSvc",
+                "BaiduSd Service",
+                r"C:\Program Files\Baidu\BaiduSd\BaiduSdSvc.exe",
+            ),
+            service(
+                "XLServicePlatform",
+                "Thunder Service",
+                r"C:\Program Files (x86)\Thunder Network\Thunder\XLServicePlatform.exe",
+            ),
+            service(
+                "WinDefend",
+                "Windows Defender",
+                r"C:\ProgramData\Microsoft\Windows Defender\MsMpEng.exe",
+            ),
+        ],
+        processes: vec![
+            proc(101, "HaoZip.exe"),
+            proc(102, "birdwatcher.exe"),
+            proc(103, "LiveUpdate360.exe"),
+            proc(104, "masterwallpaper.exe"),
+            proc(105, "TabXExplorer.exe"),
+            proc(106, "LDSGameMasterDaemon.exe"),
+            proc(107, "LudashiService.exe"),
+            proc(108, "hrnote.exe"), // 不命中任何规则
+            proc(109, "hnote.exe"),
+            proc(110, "PDLauncher.exe"),
+            proc(111, "FlashHelperService.exe"),
+            proc(112, "pdfServer.exe"),
+            proc(113, "QQBrowser.exe"),
+            proc(114, "BaiduAnSvc.exe"),
+            proc(115, "XLServicePlatform.exe"),
+            proc(116, "DrvCeo.exe"),
+            proc(117, "explorer.exe"),
+        ],
+        ..Default::default()
+    };
+
+    let findings = match_snapshot(&rules, &snapshot, Some(9999));
+    let by_title: HashMap<&str, &str> = findings
+        .iter()
+        .map(|f| (f.title.as_str(), f.rule_id.as_str()))
+        .collect();
+
+    let expected = [
+        ("HaoZip", "2345-suite"),
+        (r"\2345\Updater", "2345-suite"),
+        (r"\HaoZipUpdate", "2345-suite"),
+        ("HaoZip.exe", "2345-suite"),
+        ("BirdWallpaper", "birdwallpaper"),
+        (r"\小鸟壁纸智能安装", "birdwallpaper"),
+        ("BirdWallpaperService", "birdwallpaper"),
+        ("birdwatcher.exe", "birdwallpaper"),
+        ("360Tray", "360-suite"),
+        (r"\360safe\360SafeLiveUpdate", "360-suite"),
+        (r"\360safe\360SafeUpdateTask", "360-suite"),
+        ("360Update", "360-suite"),
+        ("LiveUpdate360.exe", "360-suite"),
+        ("masterwallpaper.exe", "360-suite"),
+        ("kdesk", "yuanqi-desktop"),
+        ("TabXExplorer", "ludashi-network"),
+        (r"\Ludashi\TabXExplorerSmartInstall", "ludashi-network"),
+        ("LDSGameMasterService", "ludashi-network"),
+        ("TabXExplorer.exe", "ludashi-network"),
+        ("LDSGameMasterDaemon.exe", "ludashi-network"),
+        ("LudashiService", "ludashi"),
+        (r"\Ludashi\Updater", "ludashi"),
+        ("LudashiService.exe", "ludashi"),
+        ("PDService", "pudding-suite"),
+        (r"\Pudding\PDServiceTask", "pudding-suite"),
+        ("PDLauncher.exe", "pudding-suite"),
+        ("FlashHelper", "flash-center"),
+        ("FlashHelperService", "flash-center"),
+        ("FlashHelperService.exe", "flash-center"),
+        ("HEINOTEUPDATE", "heinote-xiaoyu"),
+        ("hnote.exe", "heinote-xiaoyu"),
+        ("XunDuUpdateService", "xundu-pdf"),
+        (r"\XunDu\AutoCheckUpdate", "xundu-pdf"),
+        ("pdfServer.exe", "xundu-pdf"),
+        ("QQPCMgr", "tencent-pcmanager"),
+        (r"\QQPCMgrUpdate", "tencent-pcmanager"),
+        ("QQBrowserUpdate", "qq-browser"),
+        ("QQBrowser.exe", "qq-browser"),
+        ("BaiduSdSvc", "baidu-security"),
+        ("BaiduAnSvc.exe", "baidu-security"),
+        ("XLServicePlatform", "xunlei"),
+        ("XLServicePlatform.exe", "xunlei"),
+        ("DrvCeo.exe", "drvceo"),
+    ];
+    for (title, rule_id) in expected {
+        match by_title.get(title) {
+            Some(got) => assert_eq!(*got, rule_id, "{title} 应归属 {rule_id}，实际 {got}"),
+            None => {
+                // 同一标题可能因多个同类对象去重前被覆盖；若存在于多个同 rule 项也视为命中
+                let hit = findings
+                    .iter()
+                    .any(|f| f.title == title && f.rule_id == rule_id);
+                assert!(hit, "缺少预期命中: {title} -> {rule_id}");
+            }
+        }
+    }
+    assert!(!by_title.contains_key("WPS Office"), "WPS 不应被误伤");
+    assert!(
+        !by_title.contains_key("WinDefend"),
+        "Defender 服务不应被误伤"
+    );
+    assert!(
+        !by_title.contains_key("explorer.exe"),
+        "explorer 不应被误伤"
+    );
+    assert!(!by_title.contains_key(r"\Microsoft\Windows\Update"));
+    assert!(!by_title.contains_key("hrnote.exe"), "无关进程不应被误伤");
+}
+
+#[test]
+fn cleanup_rules_cover_update_guard_downloader_and_silent_install() {
+    let set = load_ruleset(None).unwrap().0;
+    let get = |id: &str| set.rules.iter().find(|r| r.id == id).unwrap();
+
+    let r360 = get("360-suite");
+    for p in ["*360SafeLiveUpdate*", "*360SafeUpdateTask*", "*360Update*"] {
+        assert!(
+            r360.cleanup.tasks.iter().any(|x| x == p),
+            "360 tasks 缺少 {p}"
+        );
+    }
+    assert!(r360
+        .cleanup
+        .processes
+        .iter()
+        .any(|x| x == "LiveUpdate360.exe"));
+    assert!(r360
+        .cleanup
+        .processes
+        .iter()
+        .any(|x| x == "masterwallpaper.exe"));
+    assert!(r360
+        .cleanup
+        .paths
+        .iter()
+        .any(|x| x == r"%ProgramData%\360*"));
+
+    let bird = get("birdwallpaper");
+    assert!(bird
+        .cleanup
+        .processes
+        .iter()
+        .any(|x| x == "birdwatcher.exe"));
+    assert!(bird.cleanup.startup.iter().any(|x| x == "*小鸟壁纸*智能*"));
+    assert!(bird
+        .cleanup
+        .paths
+        .iter()
+        .any(|x| x == r"%LOCALAPPDATA%\BirdWallpaper*"));
+
+    let lds = get("ludashi-network");
+    for p in ["TabXExplorer*", "LDSGameMaster*"] {
+        assert!(lds.cleanup.services.iter().any(|x| x == p));
+    }
+    assert!(lds
+        .cleanup
+        .processes
+        .iter()
+        .any(|x| x == "LDSGameMaster*.exe"));
+    assert!(lds
+        .cleanup
+        .registry_keys
+        .iter()
+        .any(|x| x == r"HKCU\Software\LDSGameMaster*"));
+
+    let lds_main = get("ludashi");
+    assert!(lds_main
+        .cleanup
+        .processes
+        .iter()
+        .any(|x| x == "LudashiService.exe"));
+    assert!(lds_main
+        .cleanup
+        .paths
+        .iter()
+        .any(|x| x == r"%TEMP%\Ludashi*"));
+
+    let heinote = get("heinote-xiaoyu");
+    assert!(heinote
+        .cleanup
+        .services
+        .iter()
+        .any(|x| x == "HEINOTEUPDATE"));
+    assert!(heinote
+        .cleanup
+        .registry_keys
+        .iter()
+        .any(|x| x == r"HKCU\Software\Heinote*"));
+
+    let flash = get("flash-center");
+    assert!(flash.cleanup.paths.is_empty());
+    assert!(!flash.cleanup.registry_keys.is_empty());
+    assert!(flash
+        .cleanup
+        .services
+        .iter()
+        .any(|x| x == "*FlashHelperService*"));
 }

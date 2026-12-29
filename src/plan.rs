@@ -2,7 +2,7 @@
 
 use crate::model::{shorten, ActionResult, ActionStatus, Finding, FindingKind, Target};
 
-/// 按清理顺序排序：先杀进程 → 卸载程序 → 任务 → 服务 → 启动项 → 注册表键 → 残留文件。
+/// 按清理顺序排序：进程树 → 服务 → 计划任务 → 启动项 → 官方卸载器 → 注册表键 → 残留文件。
 pub fn sort_for_cleanup(findings: &mut [Finding]) {
     findings.sort_by(|a, b| {
         a.kind
@@ -24,6 +24,28 @@ pub fn sort_for_report(findings: &mut [Finding]) {
             .then(a.kind.cmp(&b.kind))
             .then(a.target_label().cmp(&b.target_label()))
     });
+}
+
+/// 从 `sc.exe queryex <service>` 的输出中提取服务进程 PID。
+/// 兼容英文/中文系统：查找包含 `PID` 且带冒号的行，取冒号后的十进制数字。
+pub fn parse_service_pid(text: &str) -> Option<u32> {
+    for line in text.lines() {
+        let trimmed = line.trim();
+        let upper = trimmed.to_uppercase();
+        if !upper.starts_with("PID") {
+            continue;
+        }
+        let Some((_, rest)) = trimmed.split_once(':') else {
+            continue;
+        };
+        let digits: String = rest.chars().filter(|c| c.is_ascii_digit()).collect();
+        if let Ok(pid) = digits.parse::<u32>() {
+            if pid > 0 {
+                return Some(pid);
+            }
+        }
+    }
+    None
 }
 
 /// 正在运行、需要结束的进程（每个 PID 一条）。
@@ -105,7 +127,9 @@ fn dry_run_note(finding: &Finding) -> String {
         }
         Target::StartupFile { path } => format!("将删除启动文件夹文件并备份: {path}"),
         Target::Task { name, .. } => format!("将执行 schtasks /delete /tn {name} /f"),
-        Target::Service { name, .. } => format!("将执行 sc stop {name} 与 sc delete {name}"),
+        Target::Service { name, .. } => {
+            format!("将先禁用服务并清除失败重启恢复动作，再停止进程树并执行 sc delete {name}")
+        }
         Target::Process { pid, image } => format!("将结束进程 {image}（PID {pid}）"),
         Target::Path { path } => format!("将在安全校验通过后删除: {path}"),
         Target::RegistryKey { key } => format!("将先用 reg export 备份，再删除: {key}"),
@@ -231,6 +255,39 @@ mod tests {
     }
 
     #[test]
+    fn cleanup_order_prevents_resurrection_before_uninstall() {
+        let order = [
+            FindingKind::Process,
+            FindingKind::Service,
+            FindingKind::Task,
+            FindingKind::Startup,
+            FindingKind::InstalledApp,
+            FindingKind::RegistryKey,
+            FindingKind::Path,
+        ];
+        for pair in order.windows(2) {
+            assert!(
+                pair[0].cleanup_order() < pair[1].cleanup_order(),
+                "清理顺序错误: {:?} 应在 {:?} 之前",
+                pair[0],
+                pair[1]
+            );
+        }
+    }
+
+    #[test]
+    fn parses_service_pid_from_queryex_output() {
+        let en =
+            "SERVICE_NAME: FlashHelperService\nPID                : 4321\nFLAGS              : 0\n";
+        assert_eq!(parse_service_pid(en), Some(4321));
+        let zh = "服务名: PDService\r\nPID                : 0\r\n";
+        assert_eq!(parse_service_pid(zh), None);
+        let multi = "PID : 123\nPID : 456\n";
+        assert_eq!(parse_service_pid(multi), Some(123));
+        assert_eq!(parse_service_pid("SERVICE_NAME: x"), None);
+    }
+
+    #[test]
     fn dry_run_actions_are_ordered() {
         use crate::model::{Category, Severity, Target};
         let mk = |rule: &str, kind: FindingKind, target: Target, title: &str| Finding {
@@ -287,9 +344,10 @@ mod tests {
             ),
         ];
         let actions = dry_run_actions(&findings);
+        // 防复活顺序：进程树 → 服务 → 任务 → 启动项 → 卸载器 → 注册表 → 残留
         assert_eq!(actions[0].action, "终止进程");
-        assert_eq!(actions[1].action, "运行卸载程序");
-        assert_eq!(actions[2].action, "停止并删除服务");
+        assert_eq!(actions[1].action, "停止并删除服务");
+        assert_eq!(actions[2].action, "运行卸载程序");
         assert_eq!(actions[3].action, "删除残留目录/文件");
         assert!(actions.iter().all(|a| a.status == ActionStatus::WouldDo));
     }

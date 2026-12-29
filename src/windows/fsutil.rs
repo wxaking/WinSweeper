@@ -27,46 +27,145 @@ fn is_reparse_point(meta: &fs::Metadata) -> bool {
     meta.file_attributes() & FILE_ATTRIBUTE_REPARSE_POINT != 0
 }
 
-fn remove_inner(path: &Path, depth: usize) -> io::Result<()> {
+/// 单个删除失败项：路径与原因（用于报告并登记重启补删）。
+#[derive(Debug, Clone)]
+pub struct RemoveFailure {
+    pub path: PathBuf,
+    pub error: String,
+}
+
+/// 删除结果：继续删完其它条目，不因单个被占用文件而中断。
+#[derive(Debug, Clone, Default)]
+pub struct RemoveOutcome {
+    /// 调用前目标是否存在
+    pub existed: bool,
+    /// 失败项（可能包含失败文件及其父目录）
+    pub failures: Vec<RemoveFailure>,
+}
+
+impl RemoveOutcome {
+    pub fn fully_removed(&self) -> bool {
+        self.existed && self.failures.is_empty()
+    }
+}
+
+fn remove_inner(path: &Path, depth: usize, failures: &mut Vec<RemoveFailure>) {
     if depth > 64 {
-        return Err(io::Error::other("目录层级超过 64 层，已停止删除"));
+        failures.push(RemoveFailure {
+            path: path.to_path_buf(),
+            error: "目录层级超过 64 层，已停止删除".to_string(),
+        });
+        return;
     }
     let meta = match fs::symlink_metadata(path) {
         Ok(m) => m,
-        Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(()),
-        Err(e) => return Err(e),
+        Err(e) if e.kind() == io::ErrorKind::NotFound => return,
+        Err(e) => {
+            failures.push(RemoveFailure {
+                path: path.to_path_buf(),
+                error: e.to_string(),
+            });
+            return;
+        }
     };
     let ft = meta.file_type();
     if ft.is_symlink() || is_reparse_point(&meta) {
         // 符号链接 / 目录联接（junction）/ 其他重解析点：只删除链接本身，绝不跟随到目标。
-        return match fs::remove_file(path) {
+        let res = match fs::remove_file(path) {
             Ok(()) => Ok(()),
             Err(_) => fs::remove_dir(path),
         };
+        if let Err(e) = res {
+            if e.kind() != io::ErrorKind::NotFound {
+                failures.push(RemoveFailure {
+                    path: path.to_path_buf(),
+                    error: e.to_string(),
+                });
+            }
+        }
+        return;
     }
     if ft.is_dir() {
-        for entry in fs::read_dir(path)? {
-            let entry = entry?;
-            remove_inner(&entry.path(), depth + 1)?;
+        match fs::read_dir(path) {
+            Ok(entries) => {
+                for entry in entries {
+                    match entry {
+                        Ok(entry) => remove_inner(&entry.path(), depth + 1, failures),
+                        Err(e) => failures.push(RemoveFailure {
+                            path: path.to_path_buf(),
+                            error: e.to_string(),
+                        }),
+                    }
+                }
+            }
+            Err(e) => failures.push(RemoveFailure {
+                path: path.to_path_buf(),
+                error: e.to_string(),
+            }),
         }
-        clear_readonly(path)?;
-        fs::remove_dir(path)
+        let res = clear_readonly(path).and_then(|()| fs::remove_dir(path));
+        if let Err(e) = res {
+            if e.kind() != io::ErrorKind::NotFound {
+                failures.push(RemoveFailure {
+                    path: path.to_path_buf(),
+                    error: e.to_string(),
+                });
+            }
+        }
     } else {
-        clear_readonly(path)?;
-        fs::remove_file(path)
+        let res = clear_readonly(path).and_then(|()| fs::remove_file(path));
+        if let Err(e) = res {
+            if e.kind() != io::ErrorKind::NotFound {
+                failures.push(RemoveFailure {
+                    path: path.to_path_buf(),
+                    error: e.to_string(),
+                });
+            }
+        }
     }
+}
+
+/// 删除文件/目录（不跟随符号链接与联接点），并返回失败项列表。
+pub fn remove_path_collect(path: &Path) -> RemoveOutcome {
+    match fs::symlink_metadata(path) {
+        Ok(_) => {
+            let mut failures = Vec::new();
+            remove_inner(path, 0, &mut failures);
+            // 若递归结束时目标已消失，则去掉“父目录因非空而失败”的连带项。
+            if fs::symlink_metadata(path).is_err() {
+                failures.retain(|f| !is_same_or_ancestor(&f.path, path));
+            }
+            RemoveOutcome {
+                existed: true,
+                failures,
+            }
+        }
+        Err(e) if e.kind() == io::ErrorKind::NotFound => RemoveOutcome::default(),
+        Err(e) => RemoveOutcome {
+            existed: true,
+            failures: vec![RemoveFailure {
+                path: path.to_path_buf(),
+                error: e.to_string(),
+            }],
+        },
+    }
+}
+
+fn is_same_or_ancestor(candidate: &Path, target: &Path) -> bool {
+    target.starts_with(candidate)
 }
 
 /// 删除文件/目录（不跟随符号链接与联接点）。返回 `Ok(false)` 表示目标已不存在。
 pub fn remove_path(path: &Path) -> io::Result<bool> {
-    match fs::symlink_metadata(path) {
-        Ok(_) => {
-            remove_inner(path, 0)?;
-            Ok(true)
-        }
-        Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(false),
-        Err(e) => Err(e),
+    let outcome = remove_path_collect(path);
+    if let Some(first) = outcome.failures.first() {
+        return Err(io::Error::other(format!(
+            "{}: {}",
+            first.path.display(),
+            first.error
+        )));
     }
+    Ok(outcome.existed)
 }
 
 /// 把任意键名/路径变成安全的文件名片段。

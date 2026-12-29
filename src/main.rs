@@ -51,6 +51,7 @@ fn run(cli: Cli) -> anyhow::Result<i32> {
         }
         Command::Clean {
             apply,
+            verify,
             yes,
             no_restore_point,
             require_restore_point,
@@ -64,6 +65,7 @@ fn run(cli: Cli) -> anyhow::Result<i32> {
             exclude: cli.exclude.clone(),
             only,
             apply,
+            verify,
             yes,
             no_restore_point,
             require_restore_point,

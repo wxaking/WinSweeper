@@ -5,11 +5,13 @@ pub mod cli;
 pub mod csv;
 pub mod glob;
 pub mod model;
+pub mod pending;
 pub mod plan;
 pub mod report;
 pub mod rules;
 pub mod safety;
 pub mod scan;
+pub mod shellmatch;
 
 #[cfg(windows)]
 pub mod windows;

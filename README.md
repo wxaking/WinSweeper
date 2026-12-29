@@ -4,7 +4,7 @@
 
 WinSweeper 按**明确的签名规则**（厂商 / 产品名 / 安装路径 / 启动项 / 计划任务 / 服务 / 残留目录 / 注册表键）找出常被诟病的“全家桶”与推广组件。它**先只读扫描、默认演练，确认后才会执行清理**；不需要安装，单个 `winsweeper.exe` 即可运行，全程不联网、不上传任何数据。
 
-> 当前发布：`v0.2.0`，目标平台 Windows 10 / 11 x64。内置 25 条规则：在原有 2345、360、金山毒霸、猎豹浏览器、鲁大师、快压、驱动人生、驱动精灵 8 条基础上，新增小鸟壁纸、元气桌面、小智桌面、布丁全家桶、Flash 中心、迅读 PDF、小黑记事本/小鱼便签、鲁大师系推广产品、驱动总裁、WiFi 万能钥匙、搜狗系、腾讯电脑管家、QQ 浏览器、百度安全、迅雷、瑞星杀毒、金山 PDF，并扩展了 2345 好压与 360 画报匹配。
+> 当前发布：`v0.3.0`，目标平台 Windows 10 / 11 x64。内置 25 条规则：在原有 2345、360、金山毒霸、猎豹浏览器、鲁大师、快压、驱动人生、驱动精灵 8 条基础上，新增小鸟壁纸、元气桌面、小智桌面、布丁全家桶、Flash 中心、迅读 PDF、小黑记事本/小鱼便签、鲁大师系推广产品、驱动总裁、WiFi 万能钥匙、搜狗系、腾讯电脑管家、QQ 浏览器、百度安全、迅雷、瑞星杀毒、金山 PDF，并扩展了 2345 好压与 360 画报匹配。`v0.3.0` 重点加入**防静默重装/防复活**：每条规则的六类持久化入口均已补全，清理顺序改为防复活优先，支持重启后补删与清理后自动复核。
 
 ---
 
@@ -17,6 +17,7 @@ WinSweeper 按**明确的签名规则**（厂商 / 产品名 / 安装路径 / �
 - **安全删除**：删除目录时不跟随符号链接 / 目录联接（junction）等重解析点；只删链接本身；受保护的系统目录、用户资料目录（桌面、文档、下载、开始菜单等）一律拒绝。
 - **规则可审计、可扩展**：内置规则是可读的 TOML（[`rules/rogue-software.toml`](rules/rogue-software.toml)），支持 `--rules` 使用自定义规则、`--exclude` / `--only` 精细选择。
 - **中文报告**：终端报告 + 可用 `--report` / `--json` 输出 JSON，便于留存或二次处理。
+- **彻底清理与防复活**：先结束进程树，再**禁用服务并清除失败重启恢复动作**、停止并删除服务，接着删除计划任务、启动项，再运行官方卸载器，最后清理残留卸载信息项、注册表与目录。被占用/删不掉的文件不会静默跳过：会记录到报告并写入 `PendingFileRenameOperations` 与 `%ProgramData%\WinSweeper\pending-cleanup.json`，重启后或下次扫描继续补删。`clean --apply` 结束后会自动复扫，`clean --verify` 可随时只读复核。规则覆盖更新器/守护进程、壁纸类自启与静默安装计划任务、`%TEMP%` 下的厂商专属安装缓存。
 
 ## 快速上手
 
@@ -31,6 +32,9 @@ WinSweeper 按**明确的签名规则**（厂商 / 产品名 / 安装路径 / �
 
 # 3. 真正执行：会自动请求管理员权限（UAC），先确认再清理
 .\winsweeper.exe clean --apply
+
+# 4. 清理完成后（尤其是提示需要重启时）重启 Windows，再复核是否还有残留
+.\winsweeper.exe clean --verify
 ```
 
 常见用法：
@@ -41,6 +45,9 @@ WinSweeper 按**明确的签名规则**（厂商 / 产品名 / 安装路径 / �
 
 # 跳过某条规则（例如你还需要鲁大师测温）
 .\winsweeper.exe scan --exclude ludashi
+
+# 清理后只读校验（有残留时退出码 4）
+.\winsweeper.exe clean --verify --report .\verify.json
 
 # 导出 JSON 报告
 .\winsweeper.exe scan --json --report .\scan.json
@@ -59,8 +66,10 @@ WinSweeper 按**明确的签名规则**（厂商 / 产品名 / 安装路径 / �
 | `scan --json` | 输出 JSON 格式的扫描报告 |
 | `scan --report <FILE>` | 同时把 JSON 报告写入文件 |
 | `winsweeper clean` | **演练**：展示清理计划与动作说明，不改动系统 |
-| `clean --apply` | 真正执行清理：确认 → 自动提权 → 还原点 → 备份 → 执行 |
+| `clean --apply` | 真正执行清理：确认 → 自动提权 → 还原点 → 备份 → 防复活顺序执行 → 自动清理后复扫 |
 | `clean --apply --yes` | 跳过交互确认（适合脚本；仍需管理员权限） |
+| `clean --verify` | **只读校验**：重新扫描并检查是否仍有残留 / 待重启补删项；不修改系统（仅修剪已解决的清单项），有残留时退出码 `4`；不能与 `--apply` 同时使用 |
+| `clean --apply` 后自动复扫 | 结果写入终端与 JSON 报告的 `post_clean_rescan` 字段；仍有待重启补删/残留时退出码为 `3` 或 `4` |
 | `--only <RULE_ID>` | 只清理指定规则（可重复，仅 `clean`） |
 | `--exclude <RULE_ID>` | 跳过指定规则（可重复，全局参数） |
 | `--rules <FILE>` | 使用外部规则文件替代内置规则库（全局参数） |
@@ -69,7 +78,7 @@ WinSweeper 按**明确的签名规则**（厂商 / 产品名 / 安装路径 / �
 | `--no-backup` | 不备份注册表与启动项（**不推荐**；默认备份失败会中止清理） |
 | `--no-elevate` | 不自动请求管理员权限（需要你自行以管理员身份运行终端） |
 | `--timeout <SECS>` | 单个卸载程序的最长等待秒数，默认 `180` |
-| `clean --report <FILE>` | 把 JSON 清理报告写入文件（`--apply` 时默认也会写入 `%ProgramData%\WinSweeper\reports\`） |
+| `clean --report <FILE>` | 把 JSON 清理/校验报告写入文件（`--apply` 默认写入 `%ProgramData%\WinSweeper\reports\clean-*.json`，`--verify` 默认写入 `verify-*.json`） |
 | `winsweeper list-rules [--json]` | 列出规则库（ID、级别、类别、说明、注意事项） |
 | `-h` / `--help`、`-V` / `--version` | 帮助与版本 |
 
@@ -79,7 +88,8 @@ WinSweeper 按**明确的签名规则**（厂商 / 产品名 / 安装路径 / �
 | ---: | --- |
 | `0` | 扫描完成 / 演练完成 / 用户取消 / 清理全部成功（或全部跳过） |
 | `1` | 参数错误、规则错误、非 Windows 系统、无法提权、备份目录不可写等致命错误 |
-| `3` | `clean --apply` 已执行，但至少有一项动作失败（详见报告中的 `failed` 条目） |
+| `3` | `clean --apply` 已执行，但至少有一项动作失败，或已登记待重启删除/下次扫描补删项（详见报告中的 `failed` 与 `pending_reboot`） |
+| `4` | `clean --verify` 或清理后自动复扫发现仍有残留 / 待补删项（重启后复核，必要时再次 `clean --apply` 补删） |
 
 ## 内置规则
 
@@ -111,7 +121,9 @@ WinSweeper 按**明确的签名规则**（厂商 / 产品名 / 安装路径 / �
 | `xunlei` | 迅雷 / 迅雷影音 / 迅雷看看 | 中 | 捆绑软件 | 主流下载工具，广告/弹窗投诉较多，非典型恶意；可 `--exclude` 排除 |
 | `rising-antivirus` | 瑞星杀毒 | 高 | 不想要的安全软件 | 瑞星安全软件；**清理前确认已有替代防护** |
 
-除 `flash-center` 因位于受保护系统目录、只通过卸载项/服务/进程/启动项/计划任务处理外，每条规则都覆盖多个侧面：卸载注册表项（已安装程序）、`Run`/`RunOnce` 启动项、启动文件夹、计划任务、服务、运行中进程、残留目录与环境变量路径、残留注册表键。
+每条规则都完整填写了 `cleanup` 的六类持久化入口：`startup`（`Run`/`RunOnce` 与启动文件夹）、`tasks`（计划任务）、`services`（系统服务）、`processes`（进程/守护/更新器）、`paths`（安装目录、数据缓存与 `%TEMP%` 下的厂商专属安装缓存）、`registry_keys`（卸载项之外的厂商残留注册表键）。唯一例外是 `flash-center`：其组件位于受保护的系统目录 `C:\Windows\SysWOW64\Macromed\Flash`，`cleanup.paths` 按设计保持为空，只通过卸载注册表项、服务、进程、启动项、计划任务与厂商注册表键清理，安全校验没有任何放宽。
+
+规则还覆盖了防静默重装常见入口：360 的 `LiveUpdate360.exe` / `360Update` 服务与 `\360safe\360SafeLiveUpdate`、`\360safe\360SafeUpdateTask` 任务；小鸟壁纸的 `birdwatcher.exe` 守护进程、`BirdWallpaper` 服务与静默/智能安装任务；鲁大师的 `LudashiService`/`LudashiUpdate`，`LDSGameMaster`/`TabXExplorer` 等关联产品的服务、启动项、计划任务与注册表；小黑记事本的 `HEINOTEUPDATE` 服务；布丁的 `PDService`/`PDLauncher` 守护；迅读的 `XunDuUpdateService`/`pdfServer.exe` 等。上述名称依据公开安全报告、卸载排障资料与社区样本整理，尚未在真实 Windows 10/11 上逐条实机验证，详见 `rules/rogue-software.toml` 中各规则注释与 `docs/RULES.md`。
 
 > 规则依据公开安全厂商报告（如火绒安全 2025 年多份报告）、GitHub 规则库与社区“流氓软件”名单整理，来源写在 [`rules/rogue-software.toml`](rules/rogue-software.toml) 的 TOML 注释中。这些清单代表「常见会被用户视为流氓/捆绑软件」的整理，尤其是安全软件、输入法与主流下载工具属于主观取舍，不构成对其法律性质的判断；是否移除由你决定。
 
@@ -129,18 +141,26 @@ WinSweeper 按**明确的签名规则**（厂商 / 产品名 / 安装路径 / �
    - 桌面、文档、下载、图片、音乐、视频、OneDrive、开始菜单等用户资料目录内部的一切路径；
    - 盘符根目录下的第一层目录（至少需要盘符下两级）。
 8. **不跟随重解析点**：递归删除目录时遇到符号链接、目录联接（junction）等只删除链接本身；启动文件夹项目必须直接位于当前用户或所有用户的 `Startup` 文件夹内才会被删。
-9. **注册表清理限制**：只允许 `HKLM\SOFTWARE\...` / `HKCU\Software\...` 下的具体键，拒绝 `Microsoft`、`Windows`、`Policies`、`Classes` 等分支；删除前先备份。
+9. **注册表清理限制**：规则只允许 `HKLM\SOFTWARE\...` / `HKCU\Software\...` 下的具体键，拒绝 `Microsoft`、`Windows`、`Policies`、`Classes` 等分支；删除前先备份。`Software\Classes` 不向规则开放；此外执行器在目录清理后会做一次**受限 Shell 扩展/右键菜单清理**：只枚举标准 `shellex\ContextMenuHandlers` 等容器，仅删除“CLSID 的 `InprocServer32`/`LocalServer32` 文件位于本次已清理规则目录内”的子键，逐项 `reg export` 备份后再删，不按通配删除 `Classes`，未指向已清理目录的扩展不会触碰。
+10. **失败不静默跳过**：被占用/删除失败的路径会逐项记入报告；文件写入 `HKLM\SYSTEM\CurrentControlSet\Control\Session Manager\PendingFileRenameOperations`（重启后由系统删除），所有失败路径同时写入 `%ProgramData%\WinSweeper\pending-cleanup.json`，下次 `scan` / `clean --verify` / `clean --apply` 会重新列出并补删；已解决的清单项会自动修剪。
+11. **清理后校验**：`clean --apply` 自动复扫并把剩余命中和待补删项写入报告；`clean --verify` 提供独立只读校验入口，退出码 `4` 明确表示仍有残留，便于重启后脚本化复核。
 
-### 清理顺序
+### 清理顺序（防复活优先）
 
-结束运行中进程 → 运行卸载程序（优先 `QuietUninstallString`；MSI 统一转为 `msiexec /x {GUID} /qn /norestart`）→ 删除计划任务 → 停止并删除服务 → 删除启动项 → 删除残留注册表键 → 删除残留目录/文件。
+1. **结束进程树**：先子进程后父进程结束整个进程树（不依赖单个 PID；系统关键进程白名单仍然生效）。
+2. **停服务并删除服务**：先 `sc config <name> start= disabled` 禁用服务，清除失败重启/失败运行程序的恢复动作（`sc failure ... reset= 0 actions= ""`），再停止；超时未停止时按 `sc queryex` 的 PID 或映像名结束服务进程树后重试；最后 `sc delete`（驱动服务同样处理）。
+3. **删除计划任务**：删除匹配到的更新/下载/静默安装/守护巡检任务。
+4. **删除启动项**：删除 `Run`/`RunOnce` 值以及当前用户/所有用户“启动”文件夹中的项目（启动文件夹项目先备份）。
+5. **走官方卸载器**：运行卸载程序（优先 `QuietUninstallString`；MSI 统一转为 `msiexec /x {GUID} /qn /norestart`）。卸载器返回成功后若卸载信息项仍在，会删除该残留卸载注册表项（已提前备份）。
+6. **删除残留注册表与目录**：删除规则命中的残留注册表键，再删除残留目录/文件与被占用项登记；随后清理指向这些目录的 Shell 扩展/右键菜单注册项（仅标准处理器容器、逐项备份、严格按已清理目录匹配）。删除失败的路径不会中断其它清理，会登记到重启删除与下次扫描补删清单。
+7. **校验**：`clean --apply` 自动复扫（`post_clean_rescan`）；重启后可随时运行 `clean --verify`，确认 `remaining_count == 0` 且 `pending_reboot` 为空才表示清理彻底通过。
 
 ### 卸载程序的现实情况
 
 - 很多国产软件只提供交互式卸载器（无静默参数），执行时可能弹出卸载向导，需要你按提示点完；`--timeout` 默认 180 秒，超时后会结束该进程并标记为失败。
-- 卸载器退出码为 0 但注册表卸载项仍在时，会标记完成并提示“可能未完全卸载，重启后可重新扫描”。
-- 驱动/服务相关文件在重启前可能被占用，导致部分目录删除失败；重启后再跑一次 `scan` / `clean` 即可。
-- 本工具只清理已有安装；如果全家桶是通过其他常驻安装器反复重装的，需要连同安装器一起卸载。
+- 卸载器退出码为 0 时会删除残留的卸载信息项并在报告中注明；只有确实完成卸载才返回成功，非零退出码会记为失败并保留卸载项供你重试。
+- 驱动/服务相关文件在重启前可能被占用，导致部分目录删除失败；程序会把这些文件登记到 `PendingFileRenameOperations`（重启后由系统删除）并把路径写入 `%ProgramData%\WinSweeper\pending-cleanup.json`。重启后运行 `clean --verify` 复核；若仍有目录残留，运行 `clean --apply` 再次补删（清单项也会在下次扫描中自动列出）。
+- 本工具会清理已收录规则中的常驻更新器、守护进程、静默安装任务与安装缓存，降低卸载后自动重装/复活概率；但不会拦截未收录的第三方下载器主动重新下载安装，也不会修改组策略/浏览器主页。若复活源来自未收录的下载器，需要新增规则或手动移除。
 
 ## 自定义规则
 
@@ -224,12 +244,15 @@ winsweeper/
 │   ├── plan.rs                  # 清理计划、MSI 解析、动作排序
 │   ├── clean.rs                 # 清理流程（演练/确认/提权/审计）
 │   ├── report.rs                # 终端报告与 JSON 输出
+│   ├── pending.rs               # 重启删除登记（PendingFileRenameOperations）与下次扫描补删清单
+│   ├── shellmatch.rs            # Shell 扩展服务器路径与已清理规则目录的安全匹配
 │   └── windows/
 │       ├── mod.rs               # Windows 扫描入口
 │       ├── registry.rs          # 卸载项、启动项、服务、注册表键收集
 │       ├── system.rs            # 进程、计划任务、提权、还原点、系统版本
 │       ├── paths.rs             # 残留路径匹配
-│       ├── exec.rs              # 各动作的执行与备份
+│       ├── shell_ext.rs         # 受限的 Shell 扩展/右键菜单注册项查找
+│       ├── exec.rs              # 各动作的执行、服务恢复动作清理与备份
 │       └── fsutil.rs            # 安全删除、启动文件夹校验、文件名清洗
 └── tests/
     └── embedded_rules.rs        # 内置规则回归测试
@@ -241,7 +264,9 @@ winsweeper/
 - **只支持 Windows 10/11**，发布构建为 x64；其他平台只能查看/校验规则（`list-rules`）。其他系统上 `scan` / `clean` 会直接退出并说明原因。
 - **启动文件夹快捷方式按名称匹配**，不解析 `.lnk` 目标；极少数改名后的启动项可能漏报。
 - **计划任务依赖 `schtasks.exe`**，服务操作依赖 `sc.exe`，注册表备份依赖 `reg.exe`，还原点依赖 PowerShell；这些是 Windows 自带组件，精简系统上若被移除会记为失败/警告。
-- **不防重装**：不会阻止捆绑安装器重新安装该软件，也不修改组策略/浏览器主页。
+- **防复活的范围**：会清理规则覆盖的守护/更新/下载器、静默安装计划任务、残留安装包与下载缓存，失败文件登记重启后删除并在下次扫描补删；但不会拦截规则之外的未知安装器重新下载安装，也不修改组策略/浏览器主页。
+- **重启删除的边界**：`PendingFileRenameOperations` 对文件有效；被占用的目录会继续保留在 `pending-cleanup.json`，需重启后运行 `clean --verify` / `clean --apply` 补删。`%ProgramData%` 清单在下次扫描中会重新列出（若路径仍存在）。
+- **Shell 扩展/右键菜单**：`Software\Classes` 属于受保护分支，禁止规则直接写通配；执行器只清理服务器文件位于本次已清理规则目录内的标准 `shellex` 处理器（逐项备份），不会删除指向系统目录或其它正常软件的 COM/Shell 扩展。未登记的其它 COM 残留仍需官方卸载器或手动处理。
 - 在 Windows 之外无法自动验证真实注册表/卸载器行为；本仓库的单元测试覆盖规则解析、匹配、安全校验、CSV 解析与 MSI 解析，Windows 平台代码通过交叉编译与 CI 构建验证。
 - 扩充后的规则依据公开报告与社区名单整理（截至 2026-12），尚未在真实 Windows 10/11 上逐条样本验证 DisplayName、安装目录、进程/服务与残留路径；建议先 `scan` 与演练，误报/漏报可用 `--exclude`、`--rules` 调整。`DataLock`、`Browser Guard`、`pdfServer.exe` 等名称存在同名软件可能，规则已附 caution 提醒。
 
