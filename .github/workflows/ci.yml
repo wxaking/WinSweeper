@@ -97,23 +97,21 @@ jobs:
           assert gui == 2, f"winsweeper.exe must be GUI subsystem (2), got {gui}"
           assert cli == 3, f"winsweeper-cli.exe must be console subsystem (3), got {cli}"
           PY
-      - name: Record build hashes
+      - name: Stage release package and record build hashes
         run: |
-          sha256sum \
-            target/x86_64-pc-windows-gnu/release/winsweeper.exe \
-            target/x86_64-pc-windows-gnu/release/winsweeper-cli.exe \
-            | tee gnu-build-sha256.txt
+          mkdir -p package/rules package/docs
+          cp target/x86_64-pc-windows-gnu/release/winsweeper.exe package/
+          cp target/x86_64-pc-windows-gnu/release/winsweeper-cli.exe package/
+          cp README.md LICENSE package/
+          cp rules/rogue-software.toml package/rules/
+          cp docs/RULES.md package/docs/
+          cd package
+          sha256sum winsweeper.exe winsweeper-cli.exe | tee gnu-build-sha256.txt
+          ls -lR .
       - uses: actions/upload-artifact@v4
         with:
           name: winsweeper-gnu-x64
-          path: |
-            target/x86_64-pc-windows-gnu/release/winsweeper.exe
-            target/x86_64-pc-windows-gnu/release/winsweeper-cli.exe
-            gnu-build-sha256.txt
-            README.md
-            LICENSE
-            rules/rogue-software.toml
-            docs/RULES.md
+          path: package/
           if-no-files-found: error
 
   windows-gnu-run:
