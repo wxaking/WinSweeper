@@ -4,7 +4,7 @@
 
 WinSweeper 按**明确的签名规则**（厂商 / 产品名 / 安装路径 / 启动项 / 计划任务 / 服务 / 残留目录 / 注册表键）找出常被诟病的“全家桶”与推广组件。它**先只读扫描、默认演练，确认后才会执行清理**；不需要安装，下载解压后即可运行（日常双击 `winsweeper.exe`），全程不联网、不上传任何数据。
 
-> 当前发布：`v0.4.1`，目标平台 Windows 10 / 11 x64。内置 25 条规则：在原有 2345、360、金山毒霸、猎豹浏览器、鲁大师、快压、驱动人生、驱动精灵 8 条基础上，新增小鸟壁纸、元气桌面、小智桌面、布丁全家桶、Flash 中心、迅读 PDF、小黑记事本/小鱼便签、鲁大师系推广产品、驱动总裁、WiFi 万能钥匙、搜狗系、腾讯电脑管家、QQ 浏览器、百度安全、迅雷、瑞星杀毒、金山 PDF，并扩展了 2345 好压与 360 画报匹配。`v0.4.1` 修复 v0.4.0 实机反馈“下载 winsweeper.exe 后打开，出现黑色 CMD 框后，无反应”：默认 `winsweeper.exe` 改为 Windows GUI 子系统（PE subsystem=2），双击从启动起不再创建任何控制台窗口；带参数的 CLI 兼容保留，并新增控制台子系统 `winsweeper-cli.exe` 供脚本/批处理使用；启动失败或 panic 会写诊断日志并弹窗提示。`v0.4.0` 的默认图形界面、按勾选清理与全部安全逻辑保持不变。
+> 当前发布：`v0.4.2`，目标平台 Windows 10 / 11 x64。`v0.4.2` 修复 v0.4.1 在 Windows 10 / 11 实机“启动即 `0xc0000005`（访问冲突，无输出、无日志）”的崩溃：Rust 1.101.0 的 `x86_64-pc-windows-gnu` 默认启用 native TLS（`gs:[0x58]` / `_tls_index`），与当前 MinGW-w64 运行库不兼容，程序在进入用户代码前就崩溃；现通过 `rust-toolchain.toml` 固定 Rust 1.100.0（仍走 emulated TLS），CI 在 Ubuntu 上用默认 MinGW 交叉编译后，于真实 `windows-latest` runner 上实际运行 `winsweeper-cli.exe --version`、`list-rules --json` 与 GUI 启动并校验 `startup.log`；`v0.4.2` 的功能、按勾选清理与全部安全逻辑与 v0.4.1 一致。内置 25 条规则：在原有 2345、360、金山毒霸、猎豹浏览器、鲁大师、快压、驱动人生、驱动精灵 8 条基础上，新增小鸟壁纸、元气桌面、小智桌面、布丁全家桶、Flash 中心、迅读 PDF、小黑记事本/小鱼便签、鲁大师系推广产品、驱动总裁、WiFi 万能钥匙、搜狗系、腾讯电脑管家、QQ 浏览器、百度安全、迅雷、瑞星杀毒、金山 PDF，并扩展了 2345 好压与 360 画报匹配。`v0.4.1` 修复 v0.4.0 实机反馈“下载 winsweeper.exe 后打开，出现黑色 CMD 框后，无反应”：默认 `winsweeper.exe` 改为 Windows GUI 子系统（PE subsystem=2），双击从启动起不再创建任何控制台窗口；带参数的 CLI 兼容保留，并新增控制台子系统 `winsweeper-cli.exe` 供脚本/批处理使用；启动失败或 panic 会写诊断日志并弹窗提示。`v0.4.0` 的默认图形界面、按勾选清理与全部安全逻辑保持不变。
 
 ---
 
@@ -227,7 +227,11 @@ registry_keys = ['HKLM\SOFTWARE\WOW6432Node\ExampleJunk*', 'HKCU\Software\Exampl
 
 ## 从源码构建
 
-需要 Rust 1.74+。
+代码本身的最低 Rust 版本为 1.74，但项目通过 `rust-toolchain.toml` **固定使用 Rust 1.100.0**（`rustup` 会自动安装该工具链及 `rustfmt`、`clippy`、`x86_64-pc-windows-gnu` 目标）。
+
+> **为什么暂时固定 1.100.0**：Rust 1.101.0 起 `x86_64-pc-windows-gnu` 默认启用 native TLS（rust-lang/rust#159021，2026-10 合并），与当前 MinGW-w64 运行库（Ubuntu 24.04 的 GCC 13-posix / binutils 2.41 / mingw-w64 11.0.1）不兼容。交叉编译出的 exe 在 Windows 10/11 上启动即 `0xc0000005`：`std::thread::current::id::ID` 读取 TLS 时触发访问冲突，发生在任何用户输出/日志之前；仅把链接器换成新版 binutils 不会改变产物字节（实测除 PE 时间戳/校验和外完全相同）。1.100.0 仍使用 emulated TLS，可在真实 Windows 10/11 上正常启动。
+>
+> **何时移除固定**：当构建环境升级到满足新版 `windows-gnu` 要求的工具链（binutils ≥ 2.44 且配套更新的 MinGW-w64 运行库/GCC，或 Rust 侧修复该回归）后，先在真实 Windows 10/11（至少 19044/19045）上实际运行交叉编译产物，确认 `--version`、`list-rules --json` 正常且 GUI 启动不崩溃，再删除 `rust-toolchain.toml`，并同步更新 CI 中的 `toolchain: "1.100.0"` 与本说明。
 
 ```powershell
 # Windows 10/11（MSVC 工具链，或 GNU 工具链）
@@ -243,12 +247,12 @@ cargo fmt --check
 
 ```bash
 rustup target add x86_64-pc-windows-gnu
-cargo build --release --target x86_64-pc-windows-gnu
+cargo build --release --target x86_64-pc-windows-gnu --bins
 # 产物：target/x86_64-pc-windows-gnu/release/winsweeper.exe（PE subsystem=2，GUI）
 #       target/x86_64-pc-windows-gnu/release/winsweeper-cli.exe（PE subsystem=3，控制台）
 ```
 
-GitHub Actions（[`.github/workflows/ci.yml`](.github/workflows/ci.yml)）会在 `windows-latest` 上运行格式化、Clippy、测试、构建并校验两个可执行文件的 PE 子系统，打包 `winsweeper.exe` 与 `winsweeper-cli.exe`；同时在 Ubuntu 上跑一遍测试。
+GitHub Actions（[`.github/workflows/ci.yml`](.github/workflows/ci.yml)）包含 4 个 job：`test-linux`（Ubuntu 格式化 / Clippy / 测试）、`windows`（Windows MSVC 格式化 / Clippy / 测试 / 构建并校验 PE 子系统，仅作编译验证、**不作为发布包**）、`build-windows-gnu`（Ubuntu 24.04 默认 MinGW + 固定 Rust 1.100.0 交叉编译 `x86_64-pc-windows-gnu` release 产物并上传 artifact）与 `windows-gnu-run`（在真实 `windows-latest` runner 上直接运行该交叉编译产物：校验 PE 子系统与构建哈希、`winsweeper-cli.exe --version` 退出码 0 且输出 `0.4.2`、`list-rules --json` 退出码 0 并解析出 25 条内置规则、`Start-Process winsweeper.exe` 3 秒后进程仍存活且生成 `%ProgramData%\WinSweeper\logs\startup.log`，最后用通过验证的同一对 exe 打包 `WinSweeper-v0.4.2-win-x64.zip` 并上传 artifact）。
 
 ## 项目结构
 
@@ -302,8 +306,8 @@ winsweeper/
 - **防复活的范围**：会清理规则覆盖的守护/更新/下载器、静默安装计划任务、残留安装包与下载缓存，失败文件登记重启后删除并在下次扫描补删；但不会拦截规则之外的未知安装器重新下载安装，也不修改组策略/浏览器主页。
 - **重启删除的边界**：`PendingFileRenameOperations` 对文件有效；被占用的目录会继续保留在 `pending-cleanup.json`，需重启后运行 `clean --verify` / `clean --apply` 补删。`%ProgramData%` 清单在下次扫描中会重新列出（若路径仍存在）。
 - **Shell 扩展/右键菜单**：`Software\Classes` 属于受保护分支，禁止规则直接写通配；执行器只清理服务器文件位于本次已清理规则目录内的标准 `shellex` 处理器（逐项备份），不会删除指向系统目录或其它正常软件的 COM/Shell 扩展。未登记的其它 COM 残留仍需官方卸载器或手动处理。
-- 在 Windows 之外无法自动验证真实注册表/卸载器行为；本仓库的单元测试覆盖规则解析、匹配、安全校验、CSV 解析、MSI 解析以及勾选筛选/分组/复扫状态逻辑，Windows 平台代码与 GUI 通过交叉编译与 CI 构建验证。
-- 图形界面在 CI 上只验证 Windows 编译、Clippy、单元测试与 PE 子系统/导出检查；真实 Windows 10/11 双击启动、Windows Terminal 下的带参数 `winsweeper.exe`、PowerShell/cmd 重定向与交互输入、旧版 Windows 10 的 DPI API 缺失回退、不同 DPI 缩放与多语言字体布局仍需在实机上确认。
+- 在 Windows 之外无法自动验证真实注册表/卸载器行为；本仓库的单元测试覆盖规则解析、匹配、安全校验、CSV 解析、MSI 解析以及勾选筛选/分组/复扫状态逻辑，Windows 平台代码与 GUI 通过交叉编译与 CI 构建验证；`windows-gnu-run` 在真实 Windows runner 上做启动冒烟测试（CLI `--version`、`list-rules --json` 与 GUI 启动 + `startup.log`），但仍未对真实流氓软件样本做卸载/清理验证。
+- 图形界面在 CI 上验证真实 Windows runner 下启动不崩溃、3 秒后仍存活并写入 `startup.log`；真实 Windows 10/11 双击后的交互扫描/勾选/清理流程、Windows Terminal 下的带参数 `winsweeper.exe`、PowerShell/cmd 重定向与交互输入、旧版 Windows 10 的 DPI API 缺失回退、不同 DPI 缩放与多语言字体布局仍需在实机上确认。
 - 扩充后的规则依据公开报告与社区名单整理（截至 2026-12），尚未在真实 Windows 10/11 上逐条样本验证 DisplayName、安装目录、进程/服务与残留路径；建议先 `scan` 与演练，误报/漏报可用 `--exclude`、`--rules` 调整。`DataLock`、`Browser Guard`、`pdfServer.exe` 等名称存在同名软件可能，规则已附 caution 提醒。
 
 ## 许可

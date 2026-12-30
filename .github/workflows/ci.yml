@@ -7,29 +7,37 @@ on:
 permissions:
   contents: read
 
+env:
+  CARGO_TERM_COLOR: always
+
 jobs:
   test-linux:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@stable
+      - uses: dtolnay/rust-toolchain@master
         with:
+          toolchain: "1.100.0"
           components: rustfmt, clippy
       - run: cargo fmt --check
-      - run: cargo clippy --all-targets -- -D warnings
-      - run: cargo test
+      - run: cargo clippy --all-targets --locked -- -D warnings
+      - run: cargo test --locked
 
   windows:
+    # MSVC 构建仅用于在 Windows 上跑格式化/Clippy/测试并验证 MSVC 可编译；
+    # 它不是发布产物（动态依赖 VCRUNTIME140.dll）。正式发布包由
+    # build-windows-gnu 生成，并由 windows-gnu-run 在真实 Windows 上运行验证。
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@stable
+      - uses: dtolnay/rust-toolchain@master
         with:
+          toolchain: "1.100.0"
           components: rustfmt, clippy
       - run: cargo fmt --check
-      - run: cargo clippy --all-targets -- -D warnings
-      - run: cargo test
-      - run: cargo build --release --bins
+      - run: cargo clippy --all-targets --locked -- -D warnings
+      - run: cargo test --locked
+      - run: cargo build --release --locked --bins
       - name: Verify PE subsystems and CLI version
         shell: pwsh
         run: |
@@ -44,15 +52,204 @@ jobs:
           if ($gui -ne 2) { throw "winsweeper.exe must be GUI subsystem (2), got $gui" }
           if ($cli -ne 3) { throw "winsweeper-cli.exe must be console subsystem (3), got $cli" }
           $version = & '.\target\release\winsweeper-cli.exe' --version
-          Write-Host $version
-          if (($version -join "`n") -notmatch '0\.4\.1') { throw "unexpected CLI version: $version" }
+          $versionExit = $LASTEXITCODE
+          Write-Host ($version -join "`n")
+          Write-Host "exit code = $versionExit"
+          if ($versionExit -ne 0) { throw "winsweeper-cli.exe --version exited with $versionExit" }
+          if (($version -join "`n") -notmatch '0\.4\.2') { throw "unexpected CLI version: $version" }
+
+  build-windows-gnu:
+    # 发布构建：Ubuntu 24.04 默认（较旧）MinGW-w64 + 固定 Rust 1.100.0 交叉编译
+    # x86_64-pc-windows-gnu release 产物，交给 windows-gnu-run 在真实 Windows 上运行。
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install MinGW-w64 (Ubuntu default toolchain)
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends gcc-mingw-w64-x86-64
+          x86_64-w64-mingw32-gcc --version | head -1
+          x86_64-w64-mingw32-ld --version | head -1
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: "1.100.0"
+          targets: x86_64-pc-windows-gnu
+      - name: Build release binaries for x86_64-pc-windows-gnu
+        env:
+          CARGO_TARGET_X86_64_PC_WINDOWS_GNU_LINKER: x86_64-w64-mingw32-gcc
+        run: |
+          rustc --version
+          cargo --version
+          cargo build --release --locked --target x86_64-pc-windows-gnu --bins
+      - name: Verify PE subsystems
+        run: |
+          python3 - <<'PY'
+          import struct
+
+          def subsystem(path):
+              data = open(path, "rb").read()
+              pe = struct.unpack_from("<I", data, 0x3C)[0]
+              return struct.unpack_from("<H", data, pe + 24 + 68)[0]
+
+          gui = subsystem("target/x86_64-pc-windows-gnu/release/winsweeper.exe")
+          cli = subsystem("target/x86_64-pc-windows-gnu/release/winsweeper-cli.exe")
+          print(f"winsweeper.exe subsystem={gui}; winsweeper-cli.exe subsystem={cli}")
+          assert gui == 2, f"winsweeper.exe must be GUI subsystem (2), got {gui}"
+          assert cli == 3, f"winsweeper-cli.exe must be console subsystem (3), got {cli}"
+          PY
+      - name: Record build hashes
+        run: |
+          sha256sum \
+            target/x86_64-pc-windows-gnu/release/winsweeper.exe \
+            target/x86_64-pc-windows-gnu/release/winsweeper-cli.exe \
+            | tee gnu-build-sha256.txt
       - uses: actions/upload-artifact@v4
         with:
-          name: winsweeper-windows-x64
+          name: winsweeper-gnu-x64
           path: |
-            target/release/winsweeper.exe
-            target/release/winsweeper-cli.exe
+            target/x86_64-pc-windows-gnu/release/winsweeper.exe
+            target/x86_64-pc-windows-gnu/release/winsweeper-cli.exe
+            gnu-build-sha256.txt
             README.md
+            LICENSE
             rules/rogue-software.toml
             docs/RULES.md
-            LICENSE
+          if-no-files-found: error
+
+  windows-gnu-run:
+    # 关键验证：在真实 Windows runner 上运行与正式发布完全相同的 GNU 交叉编译 exe，
+    # 直接覆盖 v0.4.1 启动即 0xc0000005（std native TLS）的回归。
+    needs: build-windows-gnu
+    runs-on: windows-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: winsweeper-gnu-x64
+          path: package
+      - name: Verify GNU cross-built binaries on real Windows
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          Set-Location package
+
+          function Get-PeSubsystem([string]$path) {
+            $bytes = [System.IO.File]::ReadAllBytes($path)
+            $peOffset = [BitConverter]::ToInt32($bytes, 0x3C)
+            return [BitConverter]::ToUInt16($bytes, $peOffset + 24 + 68)
+          }
+          $gui = Get-PeSubsystem '.\winsweeper.exe'
+          $cli = Get-PeSubsystem '.\winsweeper-cli.exe'
+          Write-Host "PE subsystem: winsweeper.exe=$gui; winsweeper-cli.exe=$cli"
+          if ($gui -ne 2) { throw "winsweeper.exe must be GUI subsystem (2), got $gui" }
+          if ($cli -ne 3) { throw "winsweeper-cli.exe must be console subsystem (3), got $cli" }
+
+          Write-Host '--- verify downloaded binaries match build-windows-gnu hashes ---'
+          foreach ($line in Get-Content '.\gnu-build-sha256.txt') {
+            if ($line -notmatch '^([0-9a-f]{64})\s+\*?(.+)$') { continue }
+            $expected = $Matches[1]
+            $file = Split-Path $Matches[2].Trim() -Leaf
+            $actual = (Get-FileHash ".\$file" -Algorithm SHA256).Hash.ToLower()
+            Write-Host "$file sha256=$actual expected=$expected"
+            if ($actual -ne $expected) { throw "hash mismatch for $file" }
+          }
+
+          Write-Host '--- winsweeper-cli.exe --version ---'
+          $version = & '.\winsweeper-cli.exe' --version
+          $versionExit = $LASTEXITCODE
+          Write-Host ($version -join "`n")
+          Write-Host "exit code = $versionExit"
+          if ($versionExit -ne 0) { throw "--version exited with $versionExit" }
+          if (($version -join "`n") -notmatch '0\.4\.2') { throw "unexpected version output: $version" }
+
+          Write-Host '--- winsweeper-cli.exe list-rules --json ---'
+          $rulesRaw = & '.\winsweeper-cli.exe' list-rules --json
+          $rulesExit = $LASTEXITCODE
+          Write-Host "list-rules --json exit code = $rulesExit; output lines = $($rulesRaw.Count)"
+          if ($rulesExit -ne 0) { throw "list-rules --json exited with $rulesExit" }
+          $rules = ($rulesRaw -join "`n") | ConvertFrom-Json
+          $ruleCount = @($rules.rules).Count
+          Write-Host "rules parsed = $ruleCount"
+          if ($ruleCount -lt 25) { throw "expected 25 built-in rules, got $ruleCount" }
+
+          $logDir = Join-Path $env:ProgramData 'WinSweeper\logs'
+          $log = Join-Path $logDir 'startup.log'
+          if (Test-Path $log) { Remove-Item $log -Force }
+          Write-Host "--- launching winsweeper.exe (GUI); expecting startup.log at $log ---"
+          $proc = Start-Process -FilePath (Resolve-Path '.\winsweeper.exe') -PassThru
+          Start-Sleep -Seconds 3
+          if ($proc.HasExited) {
+            Write-Host "winsweeper.exe exited early with code $($proc.ExitCode)"
+            throw "winsweeper.exe did not survive 3s after launch (exit code $($proc.ExitCode))"
+          }
+          Write-Host "winsweeper.exe still running after 3s: pid=$($proc.Id)"
+          Stop-Process -Id $proc.Id -Force
+          Wait-Process -Id $proc.Id -Timeout 10 -ErrorAction SilentlyContinue
+          if (-not (Test-Path $log)) { throw "startup.log was not created at $log" }
+          $logText = Get-Content $log -Raw
+          Write-Host '--- startup.log ---'
+          Write-Host $logText
+          if ($logText -notmatch 'startup-begin: version=0\.4\.2') { throw 'startup.log missing startup-begin line for v0.4.2' }
+          Write-Host "startup.log verified at $log"
+      - name: Package release zip from the verified binaries
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          @'
+          import hashlib
+          import os
+          import zipfile
+
+          root = "WinSweeper-v0.4.2"
+          entries = [
+              ("package/winsweeper.exe", f"{root}/winsweeper.exe"),
+              ("package/winsweeper-cli.exe", f"{root}/winsweeper-cli.exe"),
+              ("package/README.md", f"{root}/README.md"),
+              ("package/LICENSE", f"{root}/LICENSE"),
+              ("package/rules/rogue-software.toml", f"{root}/rules/rogue-software.toml"),
+              ("package/docs/RULES.md", f"{root}/docs/RULES.md"),
+          ]
+          os.makedirs("dist", exist_ok=True)
+          zip_path = f"dist/WinSweeper-v0.4.2-win-x64.zip"
+          with zipfile.ZipFile(zip_path, "w", zipfile.ZIP_DEFLATED) as zf:
+              for src, arcname in entries:
+                  zf.write(src, arcname)
+
+          def sha256(path):
+              h = hashlib.sha256()
+              with open(path, "rb") as f:
+                  for chunk in iter(lambda: f.read(1 << 20), b""):
+                      h.update(chunk)
+              return h.hexdigest()
+
+          sums = [
+              (sha256("package/winsweeper.exe"), "winsweeper.exe"),
+              (sha256("package/winsweeper-cli.exe"), "winsweeper-cli.exe"),
+              (sha256(zip_path), os.path.basename(zip_path)),
+          ]
+          with open("dist/SHA256SUMS-win-x64.txt", "w", encoding="utf-8", newline="\n") as f:
+              for digest, name in sums:
+                  f.write(f"{digest}  {name}\n")
+          for digest, name in sums:
+              print(f"{digest}  {name}")
+          '@ | python -
+          if ($LASTEXITCODE -ne 0) { throw "packaging script failed" }
+          Write-Host '--- verify SHA256SUMS-win-x64.txt ---'
+          Get-Content 'dist\SHA256SUMS-win-x64.txt'
+          $sums = @{}
+          foreach ($line in Get-Content 'dist\SHA256SUMS-win-x64.txt') {
+            if ($line -match '^([0-9a-f]{64})\s+(.+)$') { $sums[$Matches[2]] = $Matches[1] }
+          }
+          foreach ($name in 'winsweeper.exe','winsweeper-cli.exe') {
+            $actual = (Get-FileHash (Join-Path 'package' $name) -Algorithm SHA256).Hash.ToLower()
+            if ($actual -ne $sums[$name]) { throw "sha256 mismatch for $name" }
+            Write-Host "$name sha256 matches $($sums[$name])"
+          }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: winsweeper-v0.4.2-win-x64
+          path: |
+            package/winsweeper.exe
+            package/winsweeper-cli.exe
+            dist/WinSweeper-v0.4.2-win-x64.zip
+            dist/SHA256SUMS-win-x64.txt
+          if-no-files-found: error

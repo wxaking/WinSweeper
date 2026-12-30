@@ -1,0 +1,9 @@
+# 固定工具链：Rust 1.101.0 在 x86_64-pc-windows-gnu 上启用 native TLS，
+# 与当前 MinGW-w64 运行库不兼容会导致程序启动即 0xc0000005（详见 README）。
+# 1.100.0 仍使用 emulated TLS，可在真实 Windows 10/11 上正常启动。
+# 升级/移除本固定的条件见 README「从源码构建」一节。
+[toolchain]
+channel = "1.100.0"
+profile = "minimal"
+components = ["rustfmt", "clippy"]
+targets = ["x86_64-pc-windows-gnu", "x86_64-unknown-linux-gnu"]
