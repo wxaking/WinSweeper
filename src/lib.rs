@@ -9,10 +9,12 @@ pub mod pending;
 pub mod plan;
 pub mod report;
 pub mod rules;
+pub mod runner;
 pub mod safety;
 pub mod scan;
 pub mod selection;
 pub mod shellmatch;
+pub mod startup;
 
 #[cfg(windows)]
 pub mod windows;

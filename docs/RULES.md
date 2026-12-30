@@ -149,12 +149,12 @@ registry_keys = ['HKLM\SOFTWARE\WOW6432Node\ExampleJunk*', 'HKCU\Software\Exampl
 验证并查看命中情况：
 
 ```powershell
-.\winsweeper.exe --rules .\my-rules.toml list-rules
-.\winsweeper.exe --rules .\my-rules.toml scan
-.\winsweeper.exe --rules .\my-rules.toml clean            # 演练
+.\winsweeper-cli.exe --rules .\my-rules.toml list-rules
+.\winsweeper-cli.exe --rules .\my-rules.toml scan
+.\winsweeper-cli.exe --rules .\my-rules.toml clean            # 演练
 ```
 
-规则校验失败时会指出第几条规则、哪个字段、错误原因，并拒绝启动。
+规则校验失败时会指出第几条规则、哪个字段、错误原因，并拒绝启动。旧命令 `winsweeper.exe --rules ...` 仍兼容；批处理与 CI 建议使用控制台子系统 `winsweeper-cli.exe`。
 
 ## 想贡献一条内置规则？
 

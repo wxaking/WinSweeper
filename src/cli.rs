@@ -9,8 +9,8 @@ use clap::{Parser, Subcommand};
     name = "winsweeper",
     version,
     about = "WinSweeper — Windows 10/11 流氓软件、捆绑软件与广告组件清理工具",
-    long_about = "WinSweeper 按明确的签名规则查找并清理 Windows 10/11 上的流氓软件、捆绑软件与广告组件。\nWindows 上无参数启动会打开图形界面（默认模式）：先只读扫描并列出全部检测到的软件，再严格按勾选执行清理。\n命令行子命令保持可用：scan 仍只读；clean 默认演练，加 --apply 才真正执行清理。",
-    after_help = "示例:\n  winsweeper                     打开图形界面（Windows；先扫描，再按勾选清理）\n  winsweeper ui                  显式打开图形界面\n  winsweeper scan                 只读扫描，列出命中项\n  winsweeper clean                查看清理计划（演练，不改动系统）\n  winsweeper clean --apply        执行清理（自动请求管理员权限，会创建还原点）\n  winsweeper clean --verify       只读校验是否仍有残留 / 待重启补删项\n  winsweeper list-rules           查看内置规则库"
+    long_about = "WinSweeper 按明确的签名规则查找并清理 Windows 10/11 上的流氓软件、捆绑软件与广告组件。\nWindows 发布包含 winsweeper.exe（GUI 子系统，无参数打开图形界面，不创建控制台窗口）与 winsweeper-cli.exe（控制台子系统，适合脚本/批处理）；winsweeper.exe 带参数也会附加父控制台执行同一命令行逻辑。\nWindows 上无参数启动会打开图形界面（默认模式）：先只读扫描并列出全部检测到的软件，再严格按勾选执行清理。\n命令行子命令保持可用：scan 仍只读；clean 默认演练，加 --apply 才真正执行清理。",
+    after_help = "示例:\n  winsweeper.exe                  打开图形界面（Windows；先扫描，再按勾选清理，无控制台黑框）\n  winsweeper.exe ui               显式打开图形界面\n  winsweeper-cli.exe scan         只读扫描，列出命中项\n  winsweeper-cli.exe clean        查看清理计划（演练，不改动系统）\n  winsweeper-cli.exe clean --apply 执行清理（自动请求管理员权限，会创建还原点）\n  winsweeper-cli.exe clean --verify 只读校验是否仍有残留 / 待重启补删项\n  winsweeper-cli.exe list-rules   查看内置规则库\n  winsweeper.exe scan             旧命令仍兼容（附加父控制台执行）"
 )]
 pub struct Cli {
     /// 使用外部 TOML 规则文件（替换内置规则库）

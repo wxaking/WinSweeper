@@ -10,12 +10,13 @@ use std::os::windows::ffi::OsStrExt;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 
-use windows_sys::Win32::Foundation::{HINSTANCE, HWND, LPARAM, LRESULT, RECT, WPARAM};
+use windows_sys::Win32::Foundation::{
+    GetLastError, HINSTANCE, HWND, LPARAM, LRESULT, RECT, WPARAM,
+};
 use windows_sys::Win32::Graphics::Gdi::{
     GetStockObject, UpdateWindow, COLOR_BTNFACE, DEFAULT_GUI_FONT, HBRUSH, HFONT,
 };
-use windows_sys::Win32::System::Console::{FreeConsole, GetConsoleProcessList, GetConsoleWindow};
-use windows_sys::Win32::System::LibraryLoader::GetModuleHandleW;
+use windows_sys::Win32::System::LibraryLoader::{GetModuleHandleW, GetProcAddress};
 use windows_sys::Win32::System::SystemServices::{SS_ENDELLIPSIS, SS_LEFT, SS_NOPREFIX};
 use windows_sys::Win32::UI::Controls::{
     InitCommonControlsEx, EM_SCROLLCARET, EM_SETSEL, LVCFMT_LEFT, LVCF_FMT, LVCF_SUBITEM,
@@ -26,21 +27,20 @@ use windows_sys::Win32::UI::Controls::{
     LVS_SINGLESEL, NMHDR, NMLISTVIEW, PBM_SETPOS, PBM_SETRANGE32, PROGRESS_CLASSW, WC_BUTTONW,
     WC_EDITW, WC_LISTVIEWW, WC_STATICW,
 };
-use windows_sys::Win32::UI::HiDpi::{
-    GetDpiForSystem, SetProcessDpiAwarenessContext, DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2,
-};
 use windows_sys::Win32::UI::Input::KeyboardAndMouse::EnableWindow;
 use windows_sys::Win32::UI::Shell::ShellExecuteW;
 use windows_sys::Win32::UI::WindowsAndMessaging::{
     AdjustWindowRectEx, CreateWindowExW, DefWindowProcW, DestroyWindow, DispatchMessageW,
-    GetClientRect, GetMessageW, GetWindowLongPtrW, LoadCursorW, MessageBoxW, MoveWindow,
-    PostMessageW, PostQuitMessage, RegisterClassExW, SendMessageW, SetWindowLongPtrW,
-    SetWindowTextW, ShowWindow, TranslateMessage, BN_CLICKED, CREATESTRUCTW, CS_HREDRAW,
-    CS_VREDRAW, CW_USEDEFAULT, ES_AUTOVSCROLL, ES_MULTILINE, ES_READONLY, GWLP_USERDATA, IDC_ARROW,
-    IDYES, MB_DEFBUTTON2, MB_ICONERROR, MB_ICONINFORMATION, MB_ICONWARNING, MB_OK, MB_YESNO,
-    MINMAXINFO, MSG, SW_HIDE, SW_SHOW, SW_SHOWNORMAL, WM_APP, WM_CLOSE, WM_COMMAND, WM_CREATE,
-    WM_DESTROY, WM_GETMINMAXINFO, WM_NOTIFY, WM_SETFONT, WM_SIZE, WNDCLASSEXW, WS_CHILD,
-    WS_CLIPCHILDREN, WS_EX_CLIENTEDGE, WS_OVERLAPPEDWINDOW, WS_TABSTOP, WS_VISIBLE, WS_VSCROLL,
+    GetClientRect, GetMessageW, GetWindowLongPtrW, IsWindowVisible, LoadCursorW, MessageBoxW,
+    MoveWindow, PostMessageW, PostQuitMessage, RegisterClassExW, SendMessageW, SetForegroundWindow,
+    SetWindowLongPtrW, SetWindowPos, SetWindowTextW, ShowWindow, TranslateMessage, BN_CLICKED,
+    CREATESTRUCTW, CS_HREDRAW, CS_VREDRAW, CW_USEDEFAULT, ES_AUTOVSCROLL, ES_MULTILINE,
+    ES_READONLY, GWLP_USERDATA, HWND_NOTOPMOST, HWND_TOPMOST, IDC_ARROW, IDYES, MB_DEFBUTTON2,
+    MB_ICONERROR, MB_ICONINFORMATION, MB_ICONWARNING, MB_OK, MB_TOPMOST, MB_YESNO, MINMAXINFO, MSG,
+    SWP_NOMOVE, SWP_NOSIZE, SWP_SHOWWINDOW, SW_HIDE, SW_SHOW, SW_SHOWNORMAL, WM_APP, WM_CLOSE,
+    WM_COMMAND, WM_CREATE, WM_DESTROY, WM_GETMINMAXINFO, WM_NOTIFY, WM_SETFONT, WM_SIZE,
+    WNDCLASSEXW, WS_CHILD, WS_CLIPCHILDREN, WS_EX_CLIENTEDGE, WS_OVERLAPPEDWINDOW, WS_TABSTOP,
+    WS_VISIBLE, WS_VSCROLL,
 };
 
 use crate::clean::{
@@ -52,6 +52,9 @@ use crate::scan::{run_scan, select_rules, ScanOptions};
 use crate::selection::{
     group_findings, post_clean_status, refresh_checked_after_rescan, sort_groups, RuleGroup,
     SortMode,
+};
+use crate::startup::{
+    format_panic_message, format_startup_error, init_startup_log, log_startup, startup_log_path,
 };
 use crate::windows::system::{is_elevated, relaunch_gui_elevated, reports_root};
 use crate::windows::ElevationOutcome;
@@ -676,6 +679,7 @@ fn start_scan(state: &mut AppState) {
         return;
     }
     state.scanning = true;
+    log_startup("scan: started");
     state.set_status("正在扫描…");
     state.set_log("正在扫描（只读）…\n");
     unsafe {
@@ -761,8 +765,15 @@ fn on_scan_done(state: &mut AppState) {
             }
             state.set_log(&log);
             state.update_buttons();
+            log_startup(&format!(
+                "scan-complete: groups={} findings={} warnings={}",
+                state.groups.len(),
+                state.all_findings.len(),
+                state.scan_warnings.len()
+            ));
         }
         Some(Err(e)) => {
+            log_startup(&format!("scan-failed: {e}"));
             state.set_status(&format!("扫描失败：{e}"));
             state.set_log(&format!("扫描失败：{e}\n"));
             state.update_buttons();
@@ -1263,13 +1274,18 @@ unsafe extern "system" fn window_proc(
 ) -> LRESULT {
     let state_ptr = GetWindowLongPtrW(hwnd, GWLP_USERDATA) as *mut AppState;
     if msg == WM_CREATE {
+        if lparam == 0 {
+            return -1;
+        }
         let cs = &*(lparam as *const CREATESTRUCTW);
         let ptr = cs.lpCreateParams as *mut AppState;
-        if !ptr.is_null() {
-            SetWindowLongPtrW(hwnd, GWLP_USERDATA, ptr as isize);
-            (*ptr).hwnd = hwnd;
-            create_controls(&mut *ptr);
+        // AppState 由 CreateWindowExW 的 lpParam 传入；空指针或未对齐指针直接让创建失败，避免解引用崩溃。
+        if ptr.is_null() || (ptr as usize) % std::mem::align_of::<AppState>() != 0 {
+            return -1;
         }
+        SetWindowLongPtrW(hwnd, GWLP_USERDATA, ptr as isize);
+        (*ptr).hwnd = hwnd;
+        create_controls(&mut *ptr);
         return 0;
     }
     if state_ptr.is_null() {
@@ -1348,38 +1364,169 @@ unsafe extern "system" fn window_proc(
     }
 }
 
-/// 进入 GUI 前处理控制台：只有当前进程独占控制台（双击启动）时才隐藏并释放，
-/// 从 cmd/PowerShell 启动时不会影响原终端。
-pub fn prepare_console_for_gui() {
+fn last_error() -> u32 {
+    unsafe { GetLastError() }
+}
+
+fn show_fatal_message(text: &str) {
+    let t = wide(text);
+    let c = wide("WinSweeper 启动失败");
     unsafe {
-        let console = GetConsoleWindow();
-        if console.is_null() {
-            return;
+        MessageBoxW(
+            std::ptr::null_mut(),
+            t.as_ptr(),
+            c.as_ptr(),
+            MB_OK | MB_ICONERROR | MB_TOPMOST,
+        );
+    }
+}
+
+fn show_panic_message(text: &str) {
+    let t = wide(text);
+    let c = wide("WinSweeper 内部错误");
+    unsafe {
+        MessageBoxW(
+            std::ptr::null_mut(),
+            t.as_ptr(),
+            c.as_ptr(),
+            MB_OK | MB_ICONERROR | MB_TOPMOST,
+        );
+    }
+}
+
+fn install_panic_hook(fallback_log: Option<PathBuf>) {
+    std::panic::set_hook(Box::new(move |info| {
+        let payload = if let Some(s) = info.payload().downcast_ref::<&str>() {
+            (*s).to_string()
+        } else if let Some(s) = info.payload().downcast_ref::<String>() {
+            s.clone()
+        } else {
+            "未知 panic 负载".to_string()
+        };
+        let location = info
+            .location()
+            .map(|l| format!("{}:{}:{}", l.file(), l.line(), l.column()))
+            .unwrap_or_else(|| "未知位置".to_string());
+        log_startup(&format!("panic: payload={payload}; location={location}"));
+        let path = startup_log_path().or_else(|| fallback_log.clone());
+        show_panic_message(&format_panic_message(&payload, &location, path.as_deref()));
+        // 释放版 panic=abort；调试版 panic 默认只终止当前线程，这里统一退出，避免留下半失效窗口。
+        std::process::exit(101);
+    }));
+}
+
+/// 动态加载 user32 的新 DPI API：旧 Windows 10 缺少这些导出时退回 96 DPI，而不是因静态导入无法启动。
+fn setup_dpi_awareness() -> (u32, String) {
+    let user32 = wide("user32.dll");
+    let module = unsafe { GetModuleHandleW(user32.as_ptr()) };
+    if module.is_null() {
+        return (
+            96,
+            format!(
+                "user32 module unavailable (last-error={}); fallback=96",
+                last_error()
+            ),
+        );
+    }
+    let mut notes: Vec<String> = Vec::new();
+    let set_proc = unsafe { GetProcAddress(module, b"SetProcessDpiAwarenessContext\0".as_ptr()) };
+    match set_proc {
+        Some(proc_fn) => {
+            // DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2 = -4；旧系统没有该导出时不会走到这里。
+            let set: unsafe extern "system" fn(isize) -> i32 =
+                unsafe { std::mem::transmute(proc_fn) };
+            if unsafe { set(-4) } != 0 {
+                notes.push("SetProcessDpiAwarenessContext=per-monitor-aware-v2".to_string());
+            } else {
+                notes.push(format!(
+                    "SetProcessDpiAwarenessContext failed (last-error={})",
+                    last_error()
+                ));
+            }
         }
-        let mut pids = [0u32; 4];
-        let count = GetConsoleProcessList(pids.as_mut_ptr(), pids.len() as u32);
-        if count <= 1 {
-            ShowWindow(console, SW_HIDE);
-            FreeConsole();
+        None => notes.push("SetProcessDpiAwarenessContext unavailable".to_string()),
+    }
+    let dpi = match unsafe { GetProcAddress(module, b"GetDpiForSystem\0".as_ptr()) } {
+        Some(proc_fn) => {
+            let get_dpi: unsafe extern "system" fn() -> u32 =
+                unsafe { std::mem::transmute(proc_fn) };
+            let value = unsafe { get_dpi() };
+            if value == 0 {
+                notes.push("GetDpiForSystem returned 0; fallback=96".to_string());
+                96
+            } else {
+                notes.push(format!("GetDpiForSystem={value}"));
+                value
+            }
         }
+        None => {
+            notes.push("GetDpiForSystem unavailable; fallback=96".to_string());
+            96
+        }
+    };
+    (dpi, notes.join("; "))
+}
+
+fn init_common_controls() -> bool {
+    let mut icc: windows_sys::Win32::UI::Controls::INITCOMMONCONTROLSEX = unsafe { zeroed() };
+    icc.dwSize = size_of::<windows_sys::Win32::UI::Controls::INITCOMMONCONTROLSEX>() as u32;
+    icc.dwICC = windows_sys::Win32::UI::Controls::ICC_LISTVIEW_CLASSES
+        | windows_sys::Win32::UI::Controls::ICC_PROGRESS_CLASS
+        | windows_sys::Win32::UI::Controls::ICC_STANDARD_CLASSES;
+    unsafe { InitCommonControlsEx(&icc) != 0 }
+}
+
+/// 显示窗口并尽量置前：正常一次 SetForegroundWindow；失败时短暂 topmost 切回再试一次。
+fn present_window(hwnd: HWND) -> String {
+    unsafe {
+        ShowWindow(hwnd, SW_SHOWNORMAL);
+        UpdateWindow(hwnd);
+        if IsWindowVisible(hwnd) == 0 {
+            ShowWindow(hwnd, SW_SHOWNORMAL);
+        }
+        let method = if SetForegroundWindow(hwnd) != 0 {
+            "SetForegroundWindow".to_string()
+        } else {
+            let flags = SWP_NOMOVE | SWP_NOSIZE | SWP_SHOWWINDOW;
+            SetWindowPos(hwnd, HWND_TOPMOST, 0, 0, 0, 0, flags);
+            SetWindowPos(hwnd, HWND_NOTOPMOST, 0, 0, 0, 0, flags);
+            if SetForegroundWindow(hwnd) != 0 {
+                "topmost-toggle+SetForegroundWindow".to_string()
+            } else {
+                "SetForegroundWindow failed".to_string()
+            }
+        };
+        format!(
+            "visible={}; foreground={method}",
+            IsWindowVisible(hwnd) != 0
+        )
     }
 }
 
 /// 打开图形界面并运行消息循环；返回进程退出码。
 pub fn run_gui(rules_path: Option<PathBuf>, exclude: Vec<String>) -> i32 {
-    unsafe {
-        SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
+    let log_path = init_startup_log();
+    install_panic_hook(log_path.clone());
+    log_startup(&format!(
+        "startup-begin: version={TOOL_VERSION} pid={}",
+        std::process::id()
+    ));
+    match std::env::current_exe() {
+        Ok(path) => log_startup(&format!("executable: {}", path.display())),
+        Err(e) => log_startup(&format!("executable: <unavailable: {e}>")),
     }
-    let dpi_raw = unsafe { GetDpiForSystem() };
-    let dpi = if dpi_raw == 0 { 96 } else { dpi_raw };
-    unsafe {
-        let mut icc: windows_sys::Win32::UI::Controls::INITCOMMONCONTROLSEX = zeroed();
-        icc.dwSize = size_of::<windows_sys::Win32::UI::Controls::INITCOMMONCONTROLSEX>() as u32;
-        icc.dwICC = windows_sys::Win32::UI::Controls::ICC_LISTVIEW_CLASSES
-            | windows_sys::Win32::UI::Controls::ICC_PROGRESS_CLASS
-            | windows_sys::Win32::UI::Controls::ICC_STANDARD_CLASSES;
-        InitCommonControlsEx(&icc);
+
+    let (dpi, dpi_notes) = setup_dpi_awareness();
+    log_startup(&format!("dpi: {dpi_notes}; effective-dpi={dpi}"));
+    if init_common_controls() {
+        log_startup("common-controls: ok");
+    } else {
+        log_startup(&format!(
+            "common-controls: failed; last-error={}",
+            last_error()
+        ));
     }
+
     let hinstance = module_handle();
     let class_name = wide("WinSweeperGuiClass");
     let font: HFONT = unsafe { GetStockObject(DEFAULT_GUI_FONT) };
@@ -1398,8 +1545,21 @@ pub fn run_gui(rules_path: Option<PathBuf>, exclude: Vec<String>) -> i32 {
         hIconSm: std::ptr::null_mut(),
     };
     if unsafe { RegisterClassExW(&wc) } == 0 {
-        return 1;
+        let err = last_error();
+        let message = format_startup_error(
+            "无法注册窗口类",
+            "RegisterClassExW",
+            Some(err),
+            log_path.as_deref(),
+        );
+        log_startup(&format!(
+            "startup-failed: step=register-class last-error={err}"
+        ));
+        show_fatal_message(&message);
+        return 2;
     }
+    log_startup("register-class: ok");
+
     let scale = |px: i32| -> i32 { ((px as f64) * (dpi as f64) / 96.0).round() as i32 };
     let style = WS_OVERLAPPEDWINDOW | WS_CLIPCHILDREN;
     let mut rect = RECT {
@@ -1414,6 +1574,17 @@ pub fn run_gui(rules_path: Option<PathBuf>, exclude: Vec<String>) -> i32 {
     let title = format!("WinSweeper 净窗 v{TOOL_VERSION} — 按勾选清理流氓软件");
     let title_w = wide(&title);
     let state_ptr = Box::into_raw(Box::new(AppState::new(rules_path, exclude, dpi, font)));
+    if state_ptr.is_null() || (state_ptr as usize) % std::mem::align_of::<AppState>() != 0 {
+        let message = format_startup_error(
+            "窗口状态指针校验失败",
+            "Box::into_raw",
+            None,
+            log_path.as_deref(),
+        );
+        log_startup("startup-failed: step=app-state-pointer-check");
+        show_fatal_message(&message);
+        return 4;
+    }
     let hwnd = unsafe {
         CreateWindowExW(
             0,
@@ -1431,24 +1602,61 @@ pub fn run_gui(rules_path: Option<PathBuf>, exclude: Vec<String>) -> i32 {
         )
     };
     if hwnd.is_null() {
+        let err = last_error();
+        let message = format_startup_error(
+            "无法创建主窗口",
+            "CreateWindowExW",
+            Some(err),
+            log_path.as_deref(),
+        );
+        log_startup(&format!(
+            "startup-failed: step=create-window last-error={err}"
+        ));
         unsafe {
             drop(Box::from_raw(state_ptr));
         }
-        return 1;
+        show_fatal_message(&message);
+        return 3;
     }
+    log_startup("create-window: ok");
+
+    let stored = unsafe { GetWindowLongPtrW(hwnd, GWLP_USERDATA) };
+    if stored == 0 || stored != state_ptr as isize {
+        let message = format_startup_error(
+            "窗口状态指针校验失败（AppState 未正确绑定）",
+            "GetWindowLongPtrW",
+            None,
+            log_path.as_deref(),
+        );
+        log_startup(&format!(
+            "startup-failed: step=app-state-pointer stored={stored} expected={}",
+            state_ptr as isize
+        ));
+        show_fatal_message(&message);
+        if stored == 0 {
+            unsafe {
+                DestroyWindow(hwnd);
+                drop(Box::from_raw(state_ptr));
+            }
+        }
+        return 4;
+    }
+
+    let presentation = present_window(hwnd);
+    log_startup(&format!("show-window: {presentation}"));
     unsafe {
-        ShowWindow(hwnd, SW_SHOW);
-        UpdateWindow(hwnd);
         start_scan(&mut *state_ptr);
+    }
+    log_startup("startup-complete: message-loop");
+    unsafe {
         let mut msg: MSG = zeroed();
         while GetMessageW(&mut msg, std::ptr::null_mut(), 0, 0) > 0 {
             TranslateMessage(&msg);
             DispatchMessageW(&msg);
         }
-        let stored = GetWindowLongPtrW(hwnd, GWLP_USERDATA);
-        if stored != 0 {
-            drop(Box::from_raw(stored as *mut AppState));
-        }
-        msg.wParam as i32
+        let code = msg.wParam as i32;
+        log_startup(&format!("shutdown: exit-code={code}"));
+        drop(Box::from_raw(state_ptr));
+        code
     }
 }

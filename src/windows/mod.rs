@@ -1,5 +1,6 @@
 //! Windows 平台实现：系统快照收集与清理执行。
 
+pub mod console;
 pub mod exec;
 pub mod fsutil;
 pub mod gui;

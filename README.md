@@ -2,15 +2,16 @@
 
 > 用 Rust 编写的 Windows 10 / 11 流氓软件、捆绑软件与广告组件清理工具。
 
-WinSweeper 按**明确的签名规则**（厂商 / 产品名 / 安装路径 / 启动项 / 计划任务 / 服务 / 残留目录 / 注册表键）找出常被诟病的“全家桶”与推广组件。它**先只读扫描、默认演练，确认后才会执行清理**；不需要安装，单个 `winsweeper.exe` 即可运行，全程不联网、不上传任何数据。
+WinSweeper 按**明确的签名规则**（厂商 / 产品名 / 安装路径 / 启动项 / 计划任务 / 服务 / 残留目录 / 注册表键）找出常被诟病的“全家桶”与推广组件。它**先只读扫描、默认演练，确认后才会执行清理**；不需要安装，下载解压后即可运行（日常双击 `winsweeper.exe`），全程不联网、不上传任何数据。
 
-> 当前发布：`v0.4.0`，目标平台 Windows 10 / 11 x64。内置 25 条规则：在原有 2345、360、金山毒霸、猎豹浏览器、鲁大师、快压、驱动人生、驱动精灵 8 条基础上，新增小鸟壁纸、元气桌面、小智桌面、布丁全家桶、Flash 中心、迅读 PDF、小黑记事本/小鱼便签、鲁大师系推广产品、驱动总裁、WiFi 万能钥匙、搜狗系、腾讯电脑管家、QQ 浏览器、百度安全、迅雷、瑞星杀毒、金山 PDF，并扩展了 2345 好压与 360 画报匹配。`v0.4.0` 新增**默认图形界面模式**：Windows 上双击/无参数启动打开中文界面，先只读扫描并列出检测到的全部流氓软件，由用户勾选后**仅清理勾选项**，未勾选项不执行卸载/删除/结束进程/清理 Shell 扩展或待补删登记；清理完成后自动复扫刷新列表。原有 CLI 子命令保持兼容。
+> 当前发布：`v0.4.1`，目标平台 Windows 10 / 11 x64。内置 25 条规则：在原有 2345、360、金山毒霸、猎豹浏览器、鲁大师、快压、驱动人生、驱动精灵 8 条基础上，新增小鸟壁纸、元气桌面、小智桌面、布丁全家桶、Flash 中心、迅读 PDF、小黑记事本/小鱼便签、鲁大师系推广产品、驱动总裁、WiFi 万能钥匙、搜狗系、腾讯电脑管家、QQ 浏览器、百度安全、迅雷、瑞星杀毒、金山 PDF，并扩展了 2345 好压与 360 画报匹配。`v0.4.1` 修复 v0.4.0 实机反馈“下载 winsweeper.exe 后打开，出现黑色 CMD 框后，无反应”：默认 `winsweeper.exe` 改为 Windows GUI 子系统（PE subsystem=2），双击从启动起不再创建任何控制台窗口；带参数的 CLI 兼容保留，并新增控制台子系统 `winsweeper-cli.exe` 供脚本/批处理使用；启动失败或 panic 会写诊断日志并弹窗提示。`v0.4.0` 的默认图形界面、按勾选清理与全部安全逻辑保持不变。
 
 ---
 
 ## 亮点
 
 - **默认安全**：`scan` 永远只读；`clean` 不加 `--apply` 只打印计划，不改动系统。
+- **双击无黑框 + 可诊断**：`winsweeper.exe` 是 GUI 子系统程序，双击只显示图形窗口；`winsweeper-cli.exe` 保留标准控制台程序语义；启动失败会弹窗显示错误码与日志路径，启动日志写入 `%ProgramData%\WinSweeper\logs\startup.log`（不可写时自动回退）。
 - **图形界面 + 按勾选清理**：Windows 无参数启动进入中文 GUI；先只读扫描列出全部检测到的软件家族（默认全部未勾选），确认后严格只清理勾选项，未勾选项不执行卸载/删除/结束进程/清理 Shell 扩展或登记待补删；清理后自动复扫，状态区分“已清理勾选项，仍有未勾选项”与“全部干净”。
 - **执行前确认 + 自动提权**：`clean --apply` 会列出全部动作并要求输入 `yes`；可在 UAC 窗口确认后自动以管理员身份继续。GUI 未提权时有明确提示与“以管理员身份重新启动”入口，UAC 取消不执行任何清理。
 - **可回退**：执行前尽量创建系统还原点；所有被删的注册表键先 `reg export` 备份，启动文件夹项目会复制备份到 `%ProgramData%\WinSweeper\backups\`。
@@ -22,7 +23,7 @@ WinSweeper 按**明确的签名规则**（厂商 / 产品名 / 安装路径 / �
 
 ## 图形界面（Windows 默认模式）
 
-在 Windows 10/11 上直接双击 `winsweeper.exe`（或在 PowerShell / cmd 中不带参数运行）即可打开中文图形界面：
+在 Windows 10/11 上直接双击 `winsweeper.exe`（或在 PowerShell / cmd 中不带参数运行）即可打开中文图形界面；GUI 子系统程序不创建控制台窗口：
 
 1. **自动只读扫描**：窗口打开后立即在后台线程扫描，状态显示“正在扫描…”，界面不卡死；扫描完成后按 `rule_id`（一个软件家族一行）列出全部检测到的流氓软件，显示软件名/规则 ID、类别、严重度、命中对象数量与摘要（已安装程序及安装位置、启动项、计划任务、服务、进程、残留路径等）以及 caution 提示。选中某一行可在下方详情区查看该软件全部命中项。
 2. **按勾选清理**：每行前有复选框，**默认全部未勾选**；可用“全选 / 取消全选”，点击“软件名”或“严重度”列标题可按规则或严重度排序。清理按钮显示“清理已勾选（N 项）”，未勾选任何项时按钮禁用。点击后弹出确认框，列出将清理的已勾选软件名并明确提示“未勾选项不会被清理”，确认后才开始执行。
@@ -33,44 +34,52 @@ WinSweeper 按**明确的签名规则**（厂商 / 产品名 / 安装路径 / �
 
 图形界面只清理已勾选 `rule_id` 对应的全部命中项：执行前先按勾选筛选；Shell 扩展清理只使用已勾选项的目录，待重启补删登记也只来自已勾选项；清理后复扫仅只读列出剩余项，不会把未勾选项纳入清理。`winsweeper ui` 可显式打开界面，并支持全局 `--rules <FILE>` / `--exclude <RULE_ID>`。
 
-**控制台窗口**：发布版使用控制台子系统以保持 CLI 的等待、退出码与重定向行为；从资源管理器双击等独占控制台方式启动 GUI 时会自动隐藏并释放控制台窗口，不残留多余黑框；在 cmd / PowerShell 中运行 CLI 时输出与退出码保持正常。
+**可执行文件与无黑框说明**
+
+- `winsweeper.exe`：Windows GUI 子系统（release 与 debug 均为 PE subsystem=2）。日常双击或直接运行（无参数）只创建图形窗口，不再创建控制台窗口，也不依赖 `ShowWindow` / `FreeConsole` 隐藏黑框。
+- `winsweeper-cli.exe`：Windows 控制台子系统（PE subsystem=3），走同一套 CLI 参数与共享库，专门供 cmd / PowerShell 批处理、管道、重定向与 CI 脚本使用，保留“等待到结束”、`%ERRORLEVEL%` / `$LASTEXITCODE`、交互输入与退出码语义。
+- `winsweeper.exe` 带参数仍然兼容（`scan`、`list-rules`、`clean`、`clean --apply`、`clean --verify`、`ui`、`--help`、`--version` 等）：启动时调用 `AttachConsole(ATTACH_PARENT_PROCESS)` 附加父控制台，仅在 `GetStdHandle` 为 NULL / INVALID_HANDLE_VALUE 时打开 `CONOUT$` / `CONIN$` 并 `SetStdHandle`，已重定向或管道传入的句柄保持不变；`winsweeper.exe ui` 直接进入 GUI。注意 GUI 子系统程序在 cmd / PowerShell 中不会被批处理等待，脚本请优先使用 `winsweeper-cli.exe`；`winsweeper.exe scan > out.txt` 等重定向仍可用。在没有父控制台且没有重定向输出时（例如从资源管理器用带参数快捷方式启动），会弹出提示框说明改用 `winsweeper-cli.exe`，不会崩溃或静默退出。
+
+**启动失败与诊断日志**：GUI 启动阶段记录版本、时间、进程号、可执行文件路径、DPI 动态加载结果、公共控件初始化、窗口类注册、主窗口创建、`AppState` 指针校验、窗口显示/置前、扫描启动/完成与退出码到 `%ProgramData%\WinSweeper\logs\startup.log`；该位置不可写时依次回退到 `%LOCALAPPDATA%\WinSweeper\startup.log`、`%TEMP%\WinSweeper\startup.log`。`RegisterClassExW` / `CreateWindowExW` 失败或 `AppState` 指针校验失败时，用 `MessageBoxW` 显示失败步骤、Windows 错误码与日志路径并返回非 0；GUI 入口安装 panic hook，panic 同样写日志并弹窗。`SetProcessDpiAwarenessContext` 与 `GetDpiForSystem` 通过 `GetProcAddress` 动态加载，缺失时退回 96 DPI，避免旧版 Windows 10 因静态导入新 API 无法启动。
 
 ## 命令行模式（快速上手）
 
-把 `winsweeper.exe` 放到任意目录，打开终端（PowerShell 或 cmd）：
+把发布包里的 `winsweeper.exe` 与 `winsweeper-cli.exe` 放到同一目录；日常使用直接双击 `winsweeper.exe`，在终端/脚本中使用 `winsweeper-cli.exe`。打开终端（PowerShell 或 cmd）：
 
 ```powershell
 # 1. 只读扫描：看看机器上有什么
-.\winsweeper.exe scan
+.\winsweeper-cli.exe scan
 
 # 2. 演练：查看清理计划，不改动系统
-.\winsweeper.exe clean
+.\winsweeper-cli.exe clean
 
 # 3. 真正执行：会自动请求管理员权限（UAC），先确认再清理
-.\winsweeper.exe clean --apply
+.\winsweeper-cli.exe clean --apply
 
 # 4. 清理完成后（尤其是提示需要重启时）重启 Windows，再复核是否还有残留
-.\winsweeper.exe clean --verify
+.\winsweeper-cli.exe clean --verify
 ```
 
 常见用法：
 
 ```powershell
 # 只想清理 2345，保留 360
-.\winsweeper.exe clean --only 2345-suite --apply
+.\winsweeper-cli.exe clean --only 2345-suite --apply
 
 # 跳过某条规则（例如你还需要鲁大师测温）
-.\winsweeper.exe scan --exclude ludashi
+.\winsweeper-cli.exe scan --exclude ludashi
 
 # 清理后只读校验（有残留时退出码 4）
-.\winsweeper.exe clean --verify --report .\verify.json
+.\winsweeper-cli.exe clean --verify --report .\verify.json
 
 # 导出 JSON 报告
-.\winsweeper.exe scan --json --report .\scan.json
+.\winsweeper-cli.exe scan --json --report .\scan.json
 
 # 查看规则库
-.\winsweeper.exe list-rules
+.\winsweeper-cli.exe list-rules
 ```
+
+> 旧命令仍兼容：`winsweeper.exe scan`、`winsweeper.exe clean --apply`、`winsweeper.exe ui` 等带参数运行会附加父控制台执行；批处理和需要严格等待退出码的脚本请使用 `winsweeper-cli.exe`。
 
 > **安全提示**：`360-suite`、`kingsoft-antivirus`、`tencent-pcmanager`、`baidu-security`、`rising-antivirus` 会卸载安全防护软件；`sogou-suite` 会移除搜狗输入法（清理前请先装好替代输入法）；`xunlei` 是主流下载工具、`kingsoft-pdf` 可能被办公场景依赖。使用前请先 `scan` 与演练确认，必要时用 `--exclude` 跳过。`flash-center` 的组件位于受保护的系统目录，只通过服务/进程/启动项/计划任务处理，不做路径清理。第一次使用建议先在虚拟机或系统还原点保护下运行。
 
@@ -78,12 +87,12 @@ WinSweeper 按**明确的签名规则**（厂商 / 产品名 / 安装路径 / �
 
 | 命令 / 参数 | 说明 |
 | --- | --- |
-| `winsweeper`（Windows 无参数） | 打开图形界面（默认模式）：只读扫描 → 按勾选清理 → 自动复扫 |
-| `winsweeper ui` | 显式打开图形界面（支持全局 `--rules` / `--exclude`） |
-| `winsweeper scan` | 只读扫描（文本模式）；列出每条规则命中的已安装程序、启动项、计划任务、服务、运行中进程、残留文件与注册表键 |
+| `winsweeper.exe`（Windows 无参数） | 打开图形界面（默认模式）：只读扫描 → 按勾选清理 → 自动复扫；GUI 子系统，无控制台黑框 |
+| `winsweeper.exe ui` / `winsweeper-cli.exe ui` | 显式打开图形界面（支持全局 `--rules` / `--exclude`）；`winsweeper.exe ui` 不创建控制台 |
+| `winsweeper-cli.exe scan`（旧 `winsweeper.exe scan` 仍兼容） | 只读扫描（文本模式）；列出每条规则命中的已安装程序、启动项、计划任务、服务、运行中进程、残留文件与注册表键 |
 | `scan --json` | 输出 JSON 格式的扫描报告 |
 | `scan --report <FILE>` | 同时把 JSON 报告写入文件 |
-| `winsweeper clean` | **演练**：展示清理计划与动作说明，不改动系统 |
+| `winsweeper-cli.exe clean` | **演练**：展示清理计划与动作说明，不改动系统 |
 | `clean --apply` | 真正执行清理：确认 → 自动提权 → 还原点 → 备份 → 防复活顺序执行 → 自动清理后复扫 |
 | `clean --apply --yes` | 跳过交互确认（适合脚本；仍需管理员权限） |
 | `clean --verify` | **只读校验**：重新扫描并检查是否仍有残留 / 待重启补删项；不修改系统（仅修剪已解决的清单项），有残留时退出码 `4`；不能与 `--apply` 同时使用 |
@@ -97,7 +106,7 @@ WinSweeper 按**明确的签名规则**（厂商 / 产品名 / 安装路径 / �
 | `--no-elevate` | 不自动请求管理员权限（需要你自行以管理员身份运行终端） |
 | `--timeout <SECS>` | 单个卸载程序的最长等待秒数，默认 `180` |
 | `clean --report <FILE>` | 把 JSON 清理/校验报告写入文件（`--apply` 默认写入 `%ProgramData%\WinSweeper\reports\clean-*.json`，`--verify` 默认写入 `verify-*.json`） |
-| `winsweeper list-rules [--json]` | 列出规则库（ID、级别、类别、说明、注意事项） |
+| `winsweeper-cli.exe list-rules [--json]` | 列出规则库（ID、级别、类别、说明、注意事项） |
 | `-h` / `--help`、`-V` / `--version` | 帮助与版本 |
 
 **退出码**
@@ -223,7 +232,7 @@ registry_keys = ['HKLM\SOFTWARE\WOW6432Node\ExampleJunk*', 'HKCU\Software\Exampl
 ```powershell
 # Windows 10/11（MSVC 工具链，或 GNU 工具链）
 cargo build --release
-# 产物：target\release\winsweeper.exe
+# 产物：target\release\winsweeper.exe（GUI 子系统）与 winsweeper-cli.exe（控制台子系统）
 
 cargo test
 cargo clippy --all-targets -- -D warnings
@@ -235,10 +244,11 @@ cargo fmt --check
 ```bash
 rustup target add x86_64-pc-windows-gnu
 cargo build --release --target x86_64-pc-windows-gnu
-# 产物：target/x86_64-pc-windows-gnu/release/winsweeper.exe
+# 产物：target/x86_64-pc-windows-gnu/release/winsweeper.exe（PE subsystem=2，GUI）
+#       target/x86_64-pc-windows-gnu/release/winsweeper-cli.exe（PE subsystem=3，控制台）
 ```
 
-GitHub Actions（[`.github/workflows/ci.yml`](.github/workflows/ci.yml)）会在 `windows-latest` 上运行格式化、Clippy、测试并打包 `winsweeper.exe`；同时在 Ubuntu 上跑一遍测试。
+GitHub Actions（[`.github/workflows/ci.yml`](.github/workflows/ci.yml)）会在 `windows-latest` 上运行格式化、Clippy、测试、构建并校验两个可执行文件的 PE 子系统，打包 `winsweeper.exe` 与 `winsweeper-cli.exe`；同时在 Ubuntu 上跑一遍测试。
 
 ## 项目结构
 
@@ -250,8 +260,12 @@ winsweeper/
 ├── docs/
 │   └── RULES.md                 # 规则格式、匹配语义与安全约束
 ├── src/
-│   ├── main.rs                  # 入口
+│   ├── main.rs                  # winsweeper.exe 入口（Windows GUI 子系统：无参数 GUI，带参数附加控制台走 CLI）
+│   ├── bin/
+│   │   └── winsweeper-cli.rs    # winsweeper-cli.exe 入口（Windows 控制台子系统，同一 CLI 逻辑）
 │   ├── lib.rs
+│   ├── runner.rs                # CLI 命令执行（两个可执行文件共用）
+│   ├── startup.rs               # 启动模式判定、控制台句柄辅助、启动诊断日志与错误格式化（跨平台可测）
 │   ├── cli.rs                   # clap 命令行
 │   ├── model.rs                 # 规则、目标、命中项、报告模型
 │   ├── rules.rs                 # 规则加载与校验
@@ -272,7 +286,8 @@ winsweeper/
 │       ├── paths.rs             # 残留路径匹配
 │       ├── shell_ext.rs         # 受限的 Shell 扩展/右键菜单注册项查找
 │       ├── exec.rs              # 各动作的执行、服务恢复动作清理与备份
-│       ├── gui.rs               # 原生 Win32 中文图形界面（ListView 复选框、确认、进度、复扫）
+│       ├── console.rs           # GUI 子系统 CLI 模式：AttachConsole、补齐 CONOUT$/CONIN$、保留重定向句柄
+│       ├── gui.rs               # 原生 Win32 中文图形界面（ListView 复选框、确认、进度、复扫、启动诊断/弹窗）
 │       └── fsutil.rs            # 安全删除、启动文件夹校验、文件名清洗
 └── tests/
     └── embedded_rules.rs        # 内置规则回归测试
@@ -288,7 +303,7 @@ winsweeper/
 - **重启删除的边界**：`PendingFileRenameOperations` 对文件有效；被占用的目录会继续保留在 `pending-cleanup.json`，需重启后运行 `clean --verify` / `clean --apply` 补删。`%ProgramData%` 清单在下次扫描中会重新列出（若路径仍存在）。
 - **Shell 扩展/右键菜单**：`Software\Classes` 属于受保护分支，禁止规则直接写通配；执行器只清理服务器文件位于本次已清理规则目录内的标准 `shellex` 处理器（逐项备份），不会删除指向系统目录或其它正常软件的 COM/Shell 扩展。未登记的其它 COM 残留仍需官方卸载器或手动处理。
 - 在 Windows 之外无法自动验证真实注册表/卸载器行为；本仓库的单元测试覆盖规则解析、匹配、安全校验、CSV 解析、MSI 解析以及勾选筛选/分组/复扫状态逻辑，Windows 平台代码与 GUI 通过交叉编译与 CI 构建验证。
-- 图形界面在 CI 上只验证 Windows 编译、Clippy 与单元测试，真实桌面交互、不同 DPI 缩放与多语言环境下的字体/布局仍需在实机 Windows 10/11 上验证。
+- 图形界面在 CI 上只验证 Windows 编译、Clippy、单元测试与 PE 子系统/导出检查；真实 Windows 10/11 双击启动、Windows Terminal 下的带参数 `winsweeper.exe`、PowerShell/cmd 重定向与交互输入、旧版 Windows 10 的 DPI API 缺失回退、不同 DPI 缩放与多语言字体布局仍需在实机上确认。
 - 扩充后的规则依据公开报告与社区名单整理（截至 2026-12），尚未在真实 Windows 10/11 上逐条样本验证 DisplayName、安装目录、进程/服务与残留路径；建议先 `scan` 与演练，误报/漏报可用 `--exclude`、`--rules` 调整。`DataLock`、`Browser Guard`、`pdfServer.exe` 等名称存在同名软件可能，规则已附 caution 提醒。
 
 ## 许可

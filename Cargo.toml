@@ -1,13 +1,22 @@
 [package]
 name = "winsweeper"
-version = "0.4.0"
+version = "0.4.1"
 edition = "2021"
+autobins = false
 rust-version = "1.74"
 description = "WinSweeper — Windows 10/11 流氓软件、捆绑软件与广告组件清理工具"
 license = "MIT"
 readme = "README.md"
 keywords = ["windows", "debloat", "adware", "cleaner", "rust"]
 categories = ["command-line-utilities", "os::windows-apis"]
+
+[[bin]]
+name = "winsweeper"
+path = "src/main.rs"
+
+[[bin]]
+name = "winsweeper-cli"
+path = "src/bin/winsweeper-cli.rs"
 
 [dependencies]
 anyhow = "1"
@@ -25,9 +34,10 @@ windows-sys = { version = "0.59", features = [
     "Win32_System_LibraryLoader",
     "Win32_System_SystemServices",
     "Win32_System_Threading",
+    "Win32_Security",
+    "Win32_Storage_FileSystem",
     "Win32_System_Diagnostics_ToolHelp",
     "Win32_UI_Controls",
-    "Win32_UI_HiDpi",
     "Win32_UI_Input_KeyboardAndMouse",
     "Win32_UI_Shell",
     "Win32_UI_WindowsAndMessaging",

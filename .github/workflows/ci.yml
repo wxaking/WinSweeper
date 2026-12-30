@@ -29,12 +29,29 @@ jobs:
       - run: cargo fmt --check
       - run: cargo clippy --all-targets -- -D warnings
       - run: cargo test
-      - run: cargo build --release
+      - run: cargo build --release --bins
+      - name: Verify PE subsystems and CLI version
+        shell: pwsh
+        run: |
+          function Get-PeSubsystem([string]$path) {
+            $bytes = [System.IO.File]::ReadAllBytes($path)
+            $peOffset = [BitConverter]::ToInt32($bytes, 0x3C)
+            return [BitConverter]::ToUInt16($bytes, $peOffset + 24 + 68)
+          }
+          $gui = Get-PeSubsystem 'target/release/winsweeper.exe'
+          $cli = Get-PeSubsystem 'target/release/winsweeper-cli.exe'
+          Write-Host "winsweeper.exe subsystem=$gui; winsweeper-cli.exe subsystem=$cli"
+          if ($gui -ne 2) { throw "winsweeper.exe must be GUI subsystem (2), got $gui" }
+          if ($cli -ne 3) { throw "winsweeper-cli.exe must be console subsystem (3), got $cli" }
+          $version = & '.\target\release\winsweeper-cli.exe' --version
+          Write-Host $version
+          if (($version -join "`n") -notmatch '0\.4\.1') { throw "unexpected CLI version: $version" }
       - uses: actions/upload-artifact@v4
         with:
           name: winsweeper-windows-x64
           path: |
             target/release/winsweeper.exe
+            target/release/winsweeper-cli.exe
             README.md
             rules/rogue-software.toml
             docs/RULES.md
