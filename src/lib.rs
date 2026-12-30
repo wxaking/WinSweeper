@@ -11,6 +11,7 @@ pub mod report;
 pub mod rules;
 pub mod safety;
 pub mod scan;
+pub mod selection;
 pub mod shellmatch;
 
 #[cfg(windows)]

@@ -2,6 +2,7 @@
 
 pub mod exec;
 pub mod fsutil;
+pub mod gui;
 pub mod paths;
 pub mod registry;
 pub mod shell_ext;
@@ -18,7 +19,7 @@ use crate::safety::is_protected_win_path;
 pub use exec::{cleanup_shell_extensions, execute, ExecCtx};
 pub use system::{
     create_backup_dir, create_restore_point, default_report_path, relaunch_elevated,
-    ElevationOutcome,
+    relaunch_gui_elevated, ElevationOutcome,
 };
 
 pub struct PlatformScan {

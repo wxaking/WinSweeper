@@ -388,22 +388,11 @@ pub enum ElevationOutcome {
     Failed(String),
 }
 
-/// 用 UAC（ShellExecuteW + runas）重启自身，并追加 `--no-elevate` 避免提权失败时循环。
-pub fn relaunch_elevated() -> ElevationOutcome {
-    let exe = match std::env::current_exe() {
-        Ok(p) => p,
-        Err(e) => return ElevationOutcome::Failed(format!("无法获取当前程序路径: {e}")),
-    };
-    let mut args: Vec<std::ffi::OsString> = std::env::args_os().skip(1).collect();
-    args.push(std::ffi::OsString::from("--no-elevate"));
-    let params = args
-        .iter()
-        .map(|a| crate::safety::quote_windows_arg(&a.to_string_lossy()))
-        .collect::<Vec<_>>()
-        .join(" ");
+/// 用 UAC（ShellExecuteW + runas）以管理员身份启动指定程序并传入参数。
+fn shell_execute_runas(exe: &std::path::Path, params: &str) -> ElevationOutcome {
     let verb = wide("runas");
     let file = wide(&exe.to_string_lossy());
-    let params_w = wide(&params);
+    let params_w = wide(params);
     // 保留当前工作目录，避免提权后的新进程无法解析相对路径参数（--rules / --report）。
     let cwd = std::env::current_dir().unwrap_or_default();
     let cwd_w = wide(&cwd.to_string_lossy());
@@ -432,6 +421,37 @@ pub fn relaunch_elevated() -> ElevationOutcome {
     } else {
         ElevationOutcome::Failed(format!("ShellExecuteW 返回 {code}，错误码 {err}"))
     }
+}
+
+/// 用 UAC（ShellExecuteW + runas）重启自身，并追加 `--no-elevate` 避免提权失败时循环。
+pub fn relaunch_elevated() -> ElevationOutcome {
+    let exe = match std::env::current_exe() {
+        Ok(p) => p,
+        Err(e) => return ElevationOutcome::Failed(format!("无法获取当前程序路径: {e}")),
+    };
+    let mut args: Vec<std::ffi::OsString> = std::env::args_os().skip(1).collect();
+    args.push(std::ffi::OsString::from("--no-elevate"));
+    let params = args
+        .iter()
+        .map(|a| crate::safety::quote_windows_arg(&a.to_string_lossy()))
+        .collect::<Vec<_>>()
+        .join(" ");
+    shell_execute_runas(&exe, &params)
+}
+
+/// GUI 模式 UAC 提权：保留当前参数重新启动自身（无参数时新进程也无参数，直接进入 GUI）。
+pub fn relaunch_gui_elevated() -> ElevationOutcome {
+    let exe = match std::env::current_exe() {
+        Ok(p) => p,
+        Err(e) => return ElevationOutcome::Failed(format!("无法获取当前程序路径: {e}")),
+    };
+    let args: Vec<std::ffi::OsString> = std::env::args_os().skip(1).collect();
+    let params = args
+        .iter()
+        .map(|a| crate::safety::quote_windows_arg(&a.to_string_lossy()))
+        .collect::<Vec<_>>()
+        .join(" ");
+    shell_execute_runas(&exe, &params)
 }
 
 // ---------------------------------------------------------------------------
