@@ -128,7 +128,11 @@ jobs:
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
-          Set-Location package
+          $pkg = (Resolve-Path '.\package').Path
+          Set-Location $pkg
+          [Environment]::CurrentDirectory = $pkg
+          Write-Host "package dir = $pkg"
+          Get-ChildItem -Force | Format-Table Name, Length -AutoSize | Out-String | Write-Host
 
           function Get-PeSubsystem([string]$path) {
             $bytes = [System.IO.File]::ReadAllBytes($path)
